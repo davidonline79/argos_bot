@@ -11,12 +11,6 @@ class CyborgHand:
         retraso = random.gauss(0.22, 0.03)
         time.sleep(max(0.15, min(retraso, 0.35)))
 
-    def _aplicar_micro_jitter(self):
-        """Simula el pulso humano con movimientos de +/- 1 píxel."""
-        if random.random() < 0.05:
-            px_x, px_y = pyautogui.position()
-            pyautogui.moveTo(px_x + random.choice([-1, 0, 1]), px_y + random.choice([-1, 0, 1]))
-
     def _disparo_humanizado_combo(self, modificador, tecla):
         """Pulsación de teclas con tiempos de presión variables."""
         self._latencia_cognitiva()
@@ -25,22 +19,36 @@ class CyborgHand:
         time.sleep(random.uniform(0.03, 0.07)) 
         
         pyautogui.keyDown(tecla)
-        time.sleep(random.uniform(0.05, 0.15)) # Tiempo que el 'dedo' aprieta la tecla
+        time.sleep(random.uniform(0.05, 0.15)) 
         
         pyautogui.keyUp(tecla)
         time.sleep(random.uniform(0.02, 0.05))
         pyautogui.keyUp(modificador)
 
     def ejecutar_disparo(self, senal):
-        self._aplicar_micro_jitter()
+        # El ratón ya estará sobre la zona segura por el paso previo de ganar foco
         if senal == "CALL":
             self._disparo_humanizado_combo('shift', 'w')
         elif senal == "PUT":
             self._disparo_humanizado_combo('shift', 's')
 
     def ganar_foco_estocastico(self):
-        """Clic aleatorio en zona segura para evitar patrones."""
+        """Mueve el ratón de forma fluida a la zona segura y hace clic."""
         z_segura = self.coords['zona_segura_grafico']
-        target_x = random.randint(z_segura['top_left'][0], z_segura['bottom_right'][0])
-        target_y = random.randint(z_segura['top_left'][1], z_segura['bottom_right'][1])
-        pyautogui.click(target_x, target_y)
+        
+        # 1. Calculamos el destino aleatorio dentro del área
+        target_x = random.randint(min(z_segura['top_left'][0], z_segura['bottom_right'][0]), 
+                                  max(z_segura['top_left'][0], z_segura['bottom_right'][0]))
+        target_y = random.randint(min(z_segura['top_left'][1], z_segura['bottom_right'][1]), 
+                                  max(z_segura['top_left'][1], z_segura['bottom_right'][1]))
+
+        # 2. Duración del "viaje" del ratón (entre 0.4 y 0.8 segundos)
+        duracion_viaje = random.uniform(0.4, 0.8)
+
+        # 3. MOVIMIENTO FLUIDO:
+        # easeOutQuad hace que empiece rápido y frene suavemente al llegar, como un humano
+        pyautogui.moveTo(target_x, target_y, duration=duracion_viaje, tween=pyautogui.easeOutQuad)
+        
+        # 4. Breve pausa antes del clic para simular la intención
+        time.sleep(random.uniform(0.1, 0.2))
+        pyautogui.click()

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Virtual environments
+env/
+.venv/
+venv/
+
+# Editor/OS
+.vscode/
+.idea/
+.DS_Store
+
+# Logs and runtime outputs
+logs/
+*.log
+
+# Test/cache artifacts
+.pytest_cache/
+.mypy_cache/

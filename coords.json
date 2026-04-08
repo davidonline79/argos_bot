@@ -1,0 +1,22 @@
+{
+    "zona_precio": {
+        "top_left": [
+            1595,
+            306
+        ],
+        "bottom_right": [
+            1647,
+            326
+        ]
+    },
+    "zona_segura_grafico": {
+        "top_left": [
+            131,
+            244
+        ],
+        "bottom_right": [
+            1292,
+            1048
+        ]
+    }
+}

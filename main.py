@@ -277,7 +277,7 @@ class ArgosBunker:
         print(f"\n⚠️ Verifica que:")
         print(f"  1. La plataforma está visible y enfocada")
         print(f"  2. El teclado numérico está configurado (tools/configurar_teclado.py)")
-        print(f"\nCambiando a: ${nuevo_saldo:.2f}")
+        print(f"\nCambiando de: ${self.saldo_inicial:.2f} → ${nuevo_saldo:.2f}")
         
         input("\nPresiona ENTER cuando esté listo para empezar...")
         

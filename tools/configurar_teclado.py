@@ -28,29 +28,19 @@ class ConfiguradorTeclado:
         self.ultima_coordenada = None
     
     def capturar_click(self, instruccion=""):
-        """Captura el siguiente click del usuario."""
+        """Captura la posición actual del ratón cuando el usuario presiona ENTER."""
         if instruccion:
             print(f"\n📍 {instruccion}")
-        print("   (Haz clic en la pantalla - el script capturará automáticamente)")
+        print("   Posiciona el ratón exactamente donde debe estar")
+        print("   Presiona ENTER cuando esté listo...")
         
-        self.esperando_click = True
+        input()  # Espera a que presione ENTER
         
-        def on_click(x, y, button, pressed):
-            if pressed and self.esperando_click:
-                self.ultima_coordenada = (x, y)
-                self.esperando_click = False
-                print(f"   ✅ Capturado: ({x}, {y})")
-                return False  # Deja de escuchar
+        # Capturar posición actual del ratón
+        x, y = pyautogui.position()
+        print(f"   ✅ Capturado: ({x}, {y})")
         
-        # Escuchar clicks (máx 15 segundos)
-        with mouse.Listener(on_click=on_click) as listener:
-            listener.join(timeout=15)
-        
-        if self.esperando_click:
-            print(f"   ⏰ Timeout - no se capturó click")
-            return None
-        
-        return self.ultima_coordenada
+        return (x, y)
     
     def calibrar_zona_importe(self):
         """Captura la zona donde está el importe/saldo."""

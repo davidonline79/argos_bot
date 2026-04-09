@@ -82,6 +82,31 @@ class TecladoNumerico:
             # Si OCR falla completamente, asumir que está abierto
             return True
     
+    def mover_raton_humanizado(self, x_destino, y_destino, duracion=0.3):
+        """Mueve el ratón de forma gradual y humana hacia un destino.
+        
+        Args:
+            x_destino: Coordenada X destino
+            y_destino: Coordenada Y destino
+            duracion: Tiempo en segundos para completar el movimiento (más realista)
+        """
+        # Obtener posición actual del ratón
+        x_actual, y_actual = pyautogui.position()
+        
+        # Número de pasos para el movimiento suave
+        pasos = random.randint(15, 25)
+        
+        # Agregar pequeñas desviaciones aleatorias para que sea menos lineal
+        desvios = [(random.uniform(-5, 5), random.uniform(-5, 5)) for _ in range(pasos)]
+        
+        for i in range(pasos):
+            progreso = i / pasos
+            x = x_actual + (x_destino - x_actual) * progreso + desvios[i][0]
+            y = y_actual + (y_destino - y_actual) * progreso + desvios[i][1]
+            
+            pyautogui.moveTo(x, y, duration=duracion / pasos)
+            time.sleep(random.uniform(0.01, 0.03))
+    
     def hacer_click_en_boton(self, numero_str):
         """Hace click aleatorio dentro del área del botón especificado.
         
@@ -129,10 +154,10 @@ class TecladoNumerico:
         """Escribe un saldo nuevo usando el teclado numérico.
         
         Proceso:
-        1. Convierte el saldo a string con máx 2 decimales
-        2. Borrar contenido anterior (clicks en botón 'borrar')
-        3. Click en cada dígito + punto
-        4. Hacer click en 'aceptar'
+        1. Click en cada dígito + punto
+        2. Hacer click en 'aceptar'
+        
+        Nota: El saldo anterior se borra automáticamente al escribir el nuevo
         
         Args:
             saldo_nuevo: float o str con el nuevo saldo
@@ -148,15 +173,9 @@ class TecladoNumerico:
             saldo_str = f"{partes[0]}.{partes[1][:2]}"
         
         print(f"\n📝 Escribiendo saldo: ${saldo_str}")
+        print("  Escribiendo dígitos...")
         
-        # 1. Borrar contenido anterior (3-5 clicks en borrar)
-        print("  Borrando contenido anterior...")
-        for _ in range(5):
-            if not self.hacer_click_en_boton('borrar'):
-                # Si no está configurado, continuar
-                time.sleep(0.1)
-        
-        # 2. Escribir cada carácter
+        # Escribir cada carácter
         print("  Escribiendo dígitos...")
         for i, char in enumerate(saldo_str):
             if char == '.':
@@ -171,7 +190,7 @@ class TecladoNumerico:
             # Pequeña pausa entre dígitos
             time.sleep(random.uniform(0.15, 0.35))
         
-        # 3. Click en aceptar
+        # Click en aceptar
         print("  Confirmando (click en aceptar)...")
         time.sleep(0.5)
         if not self.hacer_click_en_boton('aceptar'):
@@ -185,11 +204,13 @@ class TecladoNumerico:
         """Flujo completo para cambiar el saldo:
         1. Hacer click en zona de importe
         2. Verificar que teclado está abierto
-        3. Escribir nuevo saldo
+        3. Escribir nuevo saldo (borrando el anterior inteligentemente)
         4. Cerrar teclado (aceptar)
         
         Args:
             saldo_nuevo: float con el nuevo saldo deseado
+            saldo_anterior: float con el saldo anterior (opcional)
+                           Si se proporciona, borra exactamente los dígitos necesarios
         
         Returns:
             bool: True si el proceso completo fue exitoso
@@ -213,20 +234,49 @@ class TecladoNumerico:
             print("   Ejecuta: python tools/configurar_teclado.py")
             return False
         
-        # Click aleatorio dentro de la zona
+        # Generar posición aleatoria dentro de la zona
         x = random.randint(zona_importe['left'], zona_importe['left'] + zona_importe['width'])
         y = random.randint(zona_importe['top'], zona_importe['top'] + zona_importe['height'])
         
-        print(f"  1️⃣ Click en zona de importe @ ({x}, {y})")
-        pyautogui.click(x, y)
-        time.sleep(1)  # Esperar a que se abra el teclado
+        # Mover ratón humanizado hacia la zona de importe
+        print(f"  1️⃣ Moviendo ratón hacia zona de importe...")
+        self.mover_raton_humanizado(x, y, duracion=random.uniform(0.3, 0.6))
         
-        # 2. Verificar que teclado está abierto
+        # Pequeña pausa antes de hacer click (como si el usuario estuviera apuntando)
+        time.sleep(random.uniform(0.1, 0.3))
+        
+        # Click con latencia humana
+        print(f"  1️⃣ Click en zona de importe @ ({x}, {y})")
+        time.sleep(random.uniform(0.05, 0.15))
+        pyautogui.click()
+        time.sleep(random.uniform(0.3, 0.7))  # Esperar a que se abra el teclado
+        
+        # 2. Verificar que teclado está abierto (con reintentos)
         print(f"  2️⃣ Verificando si teclado está abierto...")
-        if not self.teclado_esta_abierto():
-            print("⚠️ Advertencia: No se pudo verificar que teclado está abierto")
-            # Continuar de todas formas (podría haber fallado OCR)
-            time.sleep(0.5)
+        max_intentos = 3
+        teclado_abierto = False
+        
+        for intento in range(max_intentos):
+            if self.teclado_esta_abierto():
+                teclado_abierto = True
+                break
+            
+            # Si no está abierto, reintentar
+            if intento < max_intentos - 1:
+                print(f"  ⚠️ Intento {intento + 1}/{max_intentos - 1}: Teclado no detectado, reintentando...")
+                time.sleep(0.5)
+                
+                # Hacer click de nuevo
+                x = random.randint(zona_importe['left'], zona_importe['left'] + zona_importe['width'])
+                y = random.randint(zona_importe['top'], zona_importe['top'] + zona_importe['height'])
+                self.mover_raton_humanizado(x, y, duracion=random.uniform(0.2, 0.4))
+                time.sleep(random.uniform(0.1, 0.2))
+                pyautogui.click()
+                time.sleep(random.uniform(0.5, 0.8))
+        
+        if not teclado_abierto:
+            print("❌ No se pudo abrir/detectar el teclado después de varios intentos")
+            return False
         
         # 3. Escribir saldo
         print(f"  3️⃣ Escribiendo saldo...")

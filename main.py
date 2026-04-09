@@ -78,9 +78,10 @@ class ArgosBunker:
             if contador_render >= 10:  # Cada ~0.1s
                 contador_render = 0
                 
-                # Si es primer disparo, mostrar Masaniello en preparación
-                if stake_inicial is not None and self.primer_disparo:
-                    print(f"\r💰 MASANIELLO EN PREP: ${stake_inicial:.2f} | {fase} | Ticks: {len(ticks_filtro)}", end="", flush=True)
+                # Mostrar UI con el importe (stake) visible durante preparación
+                profit_usd = self.gestor.caja_actual - self.saldo_inicial if hasattr(self, 'gestor') else 0
+                pw = ((profit_usd + (stake_inicial * self.gestor.payout_rate)) / self.saldo_inicial * 100) if stake_inicial and hasattr(self, 'gestor') and self.saldo_inicial > 0 else 0
+                pl = ((profit_usd - stake_inicial) / self.saldo_inicial * 100) if stake_inicial and hasattr(self, 'gestor') and self.saldo_inicial > 0 else 0
                 
                 self.ui.render(
                     fase,
@@ -89,6 +90,9 @@ class ArgosBunker:
                     self.saldo_inicial,
                     self.inicio_sesion,
                     self.historial_vueltas,
+                    stake=stake_inicial if stake_inicial else 0,
+                    pw=pw,
+                    pl=pl
                 )
 
             if fase in ["TENDENCIA", "ESTABLE"]:

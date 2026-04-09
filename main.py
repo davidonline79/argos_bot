@@ -7,6 +7,7 @@ from config import config as cfg
 from perception.browser_eye import BrowserEye
 from perception.vision import AssetVerifier
 from action.interaction import CyborgHand
+from action.teclado_numerico import TecladoNumerico
 from core.masaniello_demo import MasanielloNormal
 from core.strategy import InertiaStrategy
 from core.market_analyzer import MarketFilter, SRDetector
@@ -29,6 +30,7 @@ class ArgosBunker:
         self.ojo_radar = BrowserEye() 
         self.ojo_visual = AssetVerifier()
         self.mano = CyborgHand()
+        self.teclado = TecladoNumerico()  # Teclado numérico para cambiar saldo
         self.estrategia = InertiaStrategy()
         self.filtro = MarketFilter(ventana_ticks=300)
         self.sr_detector = SRDetector(ventana_analisis=300, sensibilidad=10)
@@ -233,6 +235,62 @@ class ArgosBunker:
         
         return resultado
 
+    def _oferecer_cambiar_saldo(self):
+        """Pregunta al usuario si desea cambiar el saldo en la plataforma.
+        
+        Returns:
+            bool: True si el usuario desea salir, False si continúa
+        """
+        print(f"\n💰 Saldo Inicial Registrado: ${self.saldo_inicial:.2f}")
+        print("\n¿Necesitas cambiar el saldo en la plataforma?")
+        print("  [S] Sí, cambiar saldo")
+        print("  [N] No, continuar con este saldo")
+        print("  [Q] Salir de la sesión")
+        
+        opcion = input("\n👉 Opción: ").upper().strip()
+        
+        if opcion == 'S':
+            self._cambiar_saldo_interactivo()
+            return False
+        elif opcion == 'Q':
+            print("👋 Sesión cancelada")
+            return True
+        else:
+            print("✅ Continuando...")
+            return False
+    
+    def _cambiar_saldo_interactivo(self):
+        """Cambia el saldo en la plataforma de forma interactiva."""
+        print(f"\n🔄 CAMBIO DE SALDO")
+        print(f"{'='*50}")
+        
+        try:
+            nuevo_saldo = float(input("👉 Introduce nuevo saldo: "))
+        except (TypeError, ValueError):
+            print("❌ Saldo inválido")
+            return False
+        
+        if nuevo_saldo <= 0:
+            print("❌ Saldo debe ser > 0")
+            return False
+        
+        print(f"\n⚠️ Verifica que:")
+        print(f"  1. La plataforma está visible y enfocada")
+        print(f"  2. El teclado numérico está configurado (tools/configurar_teclado.py)")
+        print(f"\nCambiando a: ${nuevo_saldo:.2f}")
+        
+        input("\nPresiona ENTER cuando esté listo para empezar...")
+        
+        # Ejecutar cambio de saldo
+        if self.teclado.cambiar_saldo(nuevo_saldo):
+            self.saldo_inicial = nuevo_saldo
+            print(f"\n✅ Saldo actualizado a: ${self.saldo_inicial:.2f}")
+            return True
+        else:
+            print(f"\n❌ Error al cambiar saldo")
+            print("⚠️ Continuando de todas formas con el saldo registrado")
+            return False
+
     def _debe_detener_sesion(self):
         if self.operaciones_cerradas >= cfg.MAX_OPERACIONES_SESION:
             print(f"🛑 Límite de operaciones alcanzado ({cfg.MAX_OPERACIONES_SESION}).")
@@ -258,7 +316,11 @@ class ArgosBunker:
         if self.saldo_inicial <= 0:
             print("❌ Saldo debe ser > 0.")
             return
-
+        
+        # Ofrecer cambiar saldo si es necesario
+        if self._oferecer_cambiar_saldo():
+            return  # Usuario decidió salir
+        
         self.gestor = MasanielloNormal(caja_inicial=self.saldo_inicial, payout=cfg.PAYOUT)
         ticks_filtro = deque(maxlen=self.ANALISIS_BUFFER_TICKS)
         

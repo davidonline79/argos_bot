@@ -83,29 +83,39 @@ class TecladoNumerico:
             return True
     
     def mover_raton_humanizado(self, x_destino, y_destino, duracion=0.3):
-        """Mueve el ratón de forma gradual y humana hacia un destino.
+        """Mueve el ratón de forma gradual y humana mediante una curva bezier.
         
         Args:
             x_destino: Coordenada X destino
             y_destino: Coordenada Y destino
-            duracion: Tiempo en segundos para completar el movimiento (más realista)
+            duracion: Tiempo en segundos para completar el movimiento
         """
-        # Obtener posición actual del ratón
         x_actual, y_actual = pyautogui.position()
         
-        # Número de pasos para el movimiento suave
-        pasos = random.randint(15, 25)
+        # Punto de control de la curva bezier (desvío lateral aleatorio)
+        distancia = ((x_destino - x_actual)**2 + (y_destino - y_actual)**2) ** 0.5
+        desvio_max = max(30, distancia * 0.25)  # Desvío proporcional a la distancia
+        ctrl_x = (x_actual + x_destino) / 2 + random.uniform(-desvio_max, desvio_max)
+        ctrl_y = (y_actual + y_destino) / 2 + random.uniform(-desvio_max, desvio_max)
         
-        # Agregar pequeñas desviaciones aleatorias para que sea menos lineal
-        desvios = [(random.uniform(-5, 5), random.uniform(-5, 5)) for _ in range(pasos)]
+        pasos = random.randint(18, 28)
         
         for i in range(pasos):
-            progreso = i / pasos
-            x = x_actual + (x_destino - x_actual) * progreso + desvios[i][0]
-            y = y_actual + (y_destino - y_actual) * progreso + desvios[i][1]
+            t = (i + 1) / (pasos + 1)
+            # Interpolación cuadrática bezier
+            x = (1 - t)**2 * x_actual + 2*(1-t)*t * ctrl_x + t**2 * x_destino
+            y = (1 - t)**2 * y_actual + 2*(1-t)*t * ctrl_y + t**2 * y_destino
             
-            pyautogui.moveTo(x, y, duration=duracion / pasos)
-            time.sleep(random.uniform(0.01, 0.03))
+            # Pequeño temblor humano solo en pasos intermedios
+            if 0.1 < t < 0.9:
+                x += random.uniform(-2, 2)
+                y += random.uniform(-2, 2)
+            
+            pyautogui.moveTo(int(x), int(y), duration=duracion / pasos)
+            time.sleep(random.uniform(0.008, 0.025))
+        
+        # Llegar exactamente al destino final
+        pyautogui.moveTo(x_destino, y_destino, duration=0.04)
     
     def hacer_click_en_boton(self, numero_str):
         """Hace click aleatorio dentro del área del botón especificado.
@@ -234,9 +244,17 @@ class TecladoNumerico:
             print("   Ejecuta: python tools/configurar_teclado.py")
             return False
         
-        # Generar posición aleatoria dentro de la zona
-        x = random.randint(zona_importe['left'], zona_importe['left'] + zona_importe['width'])
-        y = random.randint(zona_importe['top'], zona_importe['top'] + zona_importe['height'])
+        # Generar posición aleatoria dentro del área central de la zona (evitar bordes)
+        margen_x = max(3, zona_importe['width'] // 5)
+        margen_y = max(2, zona_importe['height'] // 4)
+        x = random.randint(
+            zona_importe['left'] + margen_x,
+            zona_importe['left'] + zona_importe['width'] - margen_x
+        )
+        y = random.randint(
+            zona_importe['top'] + margen_y,
+            zona_importe['top'] + zona_importe['height'] - margen_y
+        )
         
         # Mover ratón humanizado hacia la zona de importe
         print(f"  1️⃣ Moviendo ratón hacia zona de importe...")
@@ -245,10 +263,10 @@ class TecladoNumerico:
         # Pequeña pausa antes de hacer click (como si el usuario estuviera apuntando)
         time.sleep(random.uniform(0.1, 0.3))
         
-        # Click con latencia humana
+        # Click con latencia humana (coordenadas explícitas para garantizar el destino)
         print(f"  1️⃣ Click en zona de importe @ ({x}, {y})")
         time.sleep(random.uniform(0.05, 0.15))
-        pyautogui.click()
+        pyautogui.click(x, y)
         time.sleep(random.uniform(0.3, 0.7))  # Esperar a que se abra el teclado
         
         # 2. Verificar que teclado está abierto (con reintentos)
@@ -266,12 +284,20 @@ class TecladoNumerico:
                 print(f"  ⚠️ Intento {intento + 1}/{max_intentos - 1}: Teclado no detectado, reintentando...")
                 time.sleep(0.5)
                 
-                # Hacer click de nuevo
-                x = random.randint(zona_importe['left'], zona_importe['left'] + zona_importe['width'])
-                y = random.randint(zona_importe['top'], zona_importe['top'] + zona_importe['height'])
+                # Hacer click de nuevo en otra posición aleatoria dentro del área central
+                margen_x = max(3, zona_importe['width'] // 5)
+                margen_y = max(2, zona_importe['height'] // 4)
+                x = random.randint(
+                    zona_importe['left'] + margen_x,
+                    zona_importe['left'] + zona_importe['width'] - margen_x
+                )
+                y = random.randint(
+                    zona_importe['top'] + margen_y,
+                    zona_importe['top'] + zona_importe['height'] - margen_y
+                )
                 self.mover_raton_humanizado(x, y, duracion=random.uniform(0.2, 0.4))
                 time.sleep(random.uniform(0.1, 0.2))
-                pyautogui.click()
+                pyautogui.click(x, y)
                 time.sleep(random.uniform(0.5, 0.8))
         
         if not teclado_abierto:

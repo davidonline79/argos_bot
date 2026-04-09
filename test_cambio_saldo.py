@@ -54,7 +54,7 @@ def main():
     input("\n👉 Presiona ENTER cuando esté listo para empezar...")
     
     # Parámetros de prueba
-    saldo_nuevo = 25.75    # El nuevo saldo a probar
+    saldo_nuevo = 100.522    # El nuevo saldo a probar
     
     print(f"\n5️⃣ Iniciando cambio de saldo:")
     print(f"   Saldo nuevo:    ${saldo_nuevo}")

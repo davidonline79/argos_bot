@@ -1,56 +1,50 @@
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 class TelegramView:
-    """Se encarga exclusivamente de la estética y los componentes de Telegram."""
-    
     @staticmethod
     def generar_panel_trading(vuelta, historial, pl_perc, pl_usd, stake, proy_win, proy_loss, tiempo, historial_vueltas, fase):
-        txt_historial = historial_vueltas.replace("_", "\n").strip() if historial_vueltas else "-"
+        txt_vueltas = "\n".join(historial_vueltas) if historial_vueltas else "Sin historial"
         
+        # Panel con métricas avanzadas y proyecciones
         texto = (
-            f"⏳ TIEMPO: `{tiempo}` | 📈 MERCADO: *{fase}*\n"
-            f"📜 HISTORIAL:\n{txt_historial}\n"
+            f"⏱️ **TIEMPO DE SESIÓN:** `{tiempo}`\n"
+            f"📈 **MERCADO:** `{fase}`\n"
             f"─" * 15 + "\n"
-            f"🔄 VUELTA: {vuelta} | Marcador: {historial.count('W')}W - {historial.count('L')}L\n"
-            f"📊 ESTADO ACTUAL: {pl_perc:+.2f}% (${pl_usd:+.2f})\n\n"
-            f"🚨 **IMPORTE A OPERAR:**\n"
-            f"👉   `$ {stake:.2f}`   👈\n\n"
-            f"📈 SI GANA IRÁ A: {proy_win:+.2f}%\n"
-            f"📉 SI PIERDE IRÁ A: {proy_loss:+.2f}%\n"
-            f"─" * 15 + "\n¿Armar el búnker?"
+            f"🔄 **VUELTA:** {vuelta} | `{historial.count('W')}W - {historial.count('L')}L`\n"
+            f"📊 **ESTADO:** `{pl_perc:+.2f}%` (`${pl_usd:+.2f}`)\n"
+            f"─" * 15 + "\n"
+            f"🚨 **PRÓXIMO STAKE:** `$ {stake:.2f}`\n\n"
+            f"✅ **SI GANA IRÁ A:** `{proy_win:+.2f}%` de la banca\n"
+            f"❌ **SI PIERDE IRÁ A:** `{proy_loss:+.2f}%` de la banca\n"
+            f"─" * 15 + "\n"
+            f"📜 **RESUMEN SESIONES:**\n`{txt_vueltas}`"
         )
         
         markup = InlineKeyboardMarkup()
         markup.row(
-            InlineKeyboardButton("🚀 ARMAR", callback_data="armar"),
-            InlineKeyboardButton("🔍 VERIFICAR", callback_data="check"),
-            InlineKeyboardButton("🛑 PARAR", callback_data="salir")
+            InlineKeyboardButton("🚀 ARMAR BÚNKER", callback_data="armar"),
+            InlineKeyboardButton("🔍 RE-VERIFICAR", callback_data="check")
         )
+        markup.row(InlineKeyboardButton("🛑 APAGAR SISTEMA", callback_data="salir"))
         return texto, markup
 
     @staticmethod
     def generar_menu_resultados(senal, stake):
-        texto = f"💰 **RESULTADO {senal}**\nOperado: `{stake:.2f}`"
+        texto = f"💰 **OPERACIÓN {senal} EJECUTADA**\nImporte: `${stake:.2f}`\n\n¿Cuál fue el resultado?"
         markup = InlineKeyboardMarkup()
-        markup.row(InlineKeyboardButton("✅ WIN", callback_data="W"),
-                   InlineKeyboardButton("❌ LOSS", callback_data="L"),
-                   InlineKeyboardButton("➖ E", callback_data="E"))
         markup.row(
-            InlineKeyboardButton("🔍 VERIFICAR", callback_data="check"),
-            InlineKeyboardButton("🛑 PARAR", callback_data="salir")
+            InlineKeyboardButton("✅ WIN", callback_data="W"),
+            InlineKeyboardButton("❌ LOSS", callback_data="L")
         )
+        markup.row(InlineKeyboardButton("🔍 RE-VERIFICAR PAR", callback_data="check"))
         return texto, markup
 
     @staticmethod
     def msg_estado(estado, extra=""):
-        # LLAVES SINCRONIZADAS CON EL CONTROLADOR
         iconos = {
-            "esperando_saldo": "💰 *BÚNKER ARGOS*\nEscribe el *Saldo Inicial* en el chat:",
-            "error_saldo": "⚠️ *Error:* Escribe un número válido:",
-            "analizando_mercado": "⏳ *Analizando salud del mercado...*\nEspera a completar 120 ticks.",
-            "mercado_lateral": "⚠️ *MERCADO LATERAL*\nNo es seguro operar. Cambia de par y pulsa Verificar.",
-            "escaneando": "📡 *Escaneando inercia...*",
-            "disparado": f"🔥 *DISPARO EJECUTADO:* {extra}",
-            "apagado": "🛑 *SISTEMA APAGADO.*"
+            "vision_confirmada": f"✅ **PAR DETECTADO:** `{extra}`\nWebSocket y Visión sincronizados.",
+            "esperando_saldo": "💰 **BÚNKER REMOTO**\nIntroduce el saldo inicial para comenzar:",
+            "escaneando": "📡 **Buscando punto de entrada...**",
+            "error_par": "⚠️ **ERROR DE SINCRONIZACIÓN**\nOCR y WebSocket no coinciden. Re-intentando..."
         }
         return iconos.get(estado, "Procesando...")

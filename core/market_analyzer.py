@@ -25,6 +25,24 @@ class MarketFilter:
         else:
             return "ESTABLE", volatilidad
 
+    def detectar_direccion_tendencia(self, ticks):
+        """Detecta si la tendencia es alcista (subida), bajista (bajada) o ninguna.
+        
+        Retorna: "ALCISTA", "BAJISTA" o None
+        """
+        if len(ticks) < self.ventana:
+            return None
+        
+        precios = np.array(ticks[-self.ventana:])
+        pendiente_neta = precios[-1] - precios[0]
+        volatilidad = np.std(precios)
+        
+        # Solo si hay tendencia clara (diferencia neta > volatilidad)
+        if abs(pendiente_neta) < volatilidad:
+            return None
+        
+        return "ALCISTA" if pendiente_neta > 0 else "BAJISTA"
+
 
 class SRDetector:
     """Detector algorítmico de Soportes y Resistencias por fractales."""

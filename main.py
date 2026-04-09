@@ -105,6 +105,28 @@ class ArgosBunker:
 
         return False
 
+    def _veto_por_tendencia(self, senal, ticks_filtro):
+        """Rechaza señal si no está a favor de la tendencia real.
+        
+        CALL solo es válido en tendencia ALCISTA.
+        PUT solo es válido en tendencia BAJISTA.
+        """
+        if not ticks_filtro or len(ticks_filtro) < 100:
+            return False  # No veto si no hay datos
+        
+        direccion = self.filtro.detectar_direccion_tendencia(list(ticks_filtro))
+        
+        # Si la tendencia es alcista y viene CALL → OK
+        if direccion == "ALCISTA" and senal == "CALL":
+            return False
+        
+        # Si la tendencia es bajista y viene PUT → OK
+        if direccion == "BAJISTA" and senal == "PUT":
+            return False
+        
+        # Cualquier otro caso = veto (señal contraria a tendencia o indeterminada)
+        return True
+
     def _debe_detener_sesion(self):
         if self.operaciones_cerradas >= cfg.MAX_OPERACIONES_SESION:
             print(f"🛑 Límite de operaciones alcanzado ({cfg.MAX_OPERACIONES_SESION}).")
@@ -154,6 +176,12 @@ class ArgosBunker:
             if self._debe_detener_sesion():
                 break
             
+            # ══════ BLOQUEO SI LATERAL (SIN BYPASS MANUAL) ══════════════════════════
+            if fase == "LATERAL":
+                print("\n⛔ MERCADO EN LATERAL → NO OPERAR. [ENTER] para continuar análisis.")
+                input()
+                continue
+
             op = input("\n👉 [ENTER] Armar | [V] Sincronizar | [Q] Salir: ").lower()
             if op == 'q': break
             if op == 'v': 
@@ -162,6 +190,13 @@ class ArgosBunker:
                 continue
 
             senal, ts = self.engine.esperar_senal()
+
+            # ─── Veto Tendencia: Solo opera a favor de dirección real ───────
+            if self._veto_por_tendencia(senal, list(ticks_filtro)):
+                direccion = self.filtro.detectar_direccion_tendencia(list(ticks_filtro))
+                print(f"\n🚫 VETO TENDENCIA — {senal} vs {direccion}. Señal contraria.")
+                ticks_filtro.clear()
+                continue
 
             # ─── Veto S/R: Seguridad geométrica ───────────────────────────────
             if self._veto_por_sr(senal, list(ticks_filtro)):
@@ -187,7 +222,7 @@ class ArgosBunker:
             while res not in ['W', 'L', 'E', 'V']:
                 res = input(f"📊 RESULTADO {senal} (W/L/E o 'V' sincronizar): ").upper()
 
-            if res == 'V': self.engine.sincronizar_par(); ticks_filtro = []; continue
+            if res == 'V': self.engine.sincronizar_par(); ticks_filtro.clear(); continue
 
             if res in ['W', 'L']:
                 self.recolector.guardar_ejemplo(list(ticks_filtro), senal, res)

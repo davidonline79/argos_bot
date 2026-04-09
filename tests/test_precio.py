@@ -4,9 +4,15 @@ import cv2
 import pytesseract
 import json
 import os
+import pytest
 
 # Silenciar los molestos avisos de QFontDatabase en Linux
 os.environ['QT_LOGGING_RULES'] = '*.debug=false;qt.qpa.*=false'
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_INTEGRATION_TESTS") != "1",
+    reason="Test de integración visual. Ejecutar con RUN_INTEGRATION_TESTS=1",
+)
 
 def test_del_ojo():
     print("🔬 --- INICIANDO TEST DE RAYOS X (OJO ARGOS V2) --- 🔬")
@@ -31,7 +37,8 @@ def test_del_ojo():
 
     sct = mss.mss()
 
-    while True:
+    iteraciones = 0
+    while iteraciones < 3:
         img = np.array(sct.grab(region))
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         
@@ -54,6 +61,7 @@ def test_del_ojo():
 
         if cv2.waitKey(100) & 0xFF == ord('q'):
             break
+        iteraciones += 1
 
     cv2.destroyAllWindows()
     print("\n🛑 Test finalizado.")

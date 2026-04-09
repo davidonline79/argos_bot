@@ -2,7 +2,14 @@ import cv2
 import numpy as np
 import mss
 import pytesseract
+import pytest
+import os
 from config import config as cfg # Esto ahora sí funcionará desde la raíz
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_INTEGRATION_TESTS") != "1",
+    reason="Test de integración visual. Ejecutar con RUN_INTEGRATION_TESTS=1",
+)
 
 def test_de_lectura():
     print("👀 INICIANDO TEST DE VISIÓN...")
@@ -41,7 +48,7 @@ def test_de_lectura():
         print("💡 Ábrela: si las letras se ven borrosas o cortadas, el OCR fallará.")
 
     except Exception as e:
-        print(f"❌ Error: {e}")
+        pytest.fail(f"Error en test de lectura OCR: {e}")
 
 if __name__ == "__main__":
     test_de_lectura()

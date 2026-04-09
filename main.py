@@ -10,6 +10,7 @@ from action.interaction import CyborgHand
 from core.masaniello_demo import MasanielloNormal
 from core.strategy import InertiaStrategy
 from core.market_analyzer import MarketFilter, SRDetector
+from core.historico_sr import HistoricoZonasSR
 from utils.logger import ArgosLogger
 from utils.tui_view import TUIView
 from utils.operaciones_registro import RegistroVuelta
@@ -46,6 +47,9 @@ class ArgosBunker:
         self.thread_captura = None
         self.registro_vuelta_actual = None
         self.primer_disparo = True
+        
+        # Histórico de zonas críticas de S/R (límite de memoria)
+        self.historico_sr = HistoricoZonasSR(max_zonas=150, max_edad_seg=3600)
 
     def _caputra_background(self):
         """Thread que captura precios continuamente en background."""
@@ -158,6 +162,10 @@ class ArgosBunker:
             return False
         
         return True
+    
+    def _mostrar_historico_sr(self):
+        """Muestra el histórico de zonas S/R importante."""
+        print(self.historico_sr.resumen())
 
     def _debe_detener_sesion(self):
         if self.operaciones_cerradas >= cfg.MAX_OPERACIONES_SESION:
@@ -206,6 +214,7 @@ class ArgosBunker:
                 icono = "✅" if "EXITOSA" in stake else "❌"
                 self.historial_vueltas.append(f"{icono} ${ganancia:+.2f}")
                 print("\n" + self.registro_vuelta_actual.resumen())
+                self._mostrar_historico_sr()
                 self.gestor.reset_vuelta(stake)
                 num_vuelta += 1
                 continue
@@ -292,10 +301,17 @@ class ArgosBunker:
             self.gestor.registrar_resultado(res, float(f"{stake:.2f}"))
             self.escriba.registrar_operativa(ts, self.gestor.num_vuelta, senal, stake, res, self.gestor.caja_actual)
             
+            # Detectar y guardar zonas S/R en histórico
+            soportes, resistencias = self.sr_detector.detectar_niveles(list(ticks_filtro))
+            for soporte in soportes:
+                self.historico_sr.agregar_zona("SOPORTE", soporte)
+            for resistencia in resistencias:
+                self.historico_sr.agregar_zona("RESISTENCIA", resistencia)
+            
             if self.primer_disparo:
                 self.primer_disparo = False
             
-            ticks_filtro.clear()
+            # NO clear() - mantener buffer continuamente (deque maneja overflow automáticamente)
         
         self.captura_activa = False
 

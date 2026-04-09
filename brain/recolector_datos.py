@@ -1,9 +1,10 @@
 import csv, os
+from datetime import datetime
 
 class RecolectorIA:
     def __init__(self):
-        # El archivo se guardará en la raíz del proyecto para fácil acceso
-        self.archivo = "dataset_argos.csv"
+        # Se versiona por fecha para evitar mezclar sesiones de estrategia distintas.
+        self.archivo = f"dataset_argos_{datetime.now().strftime('%Y%m%d')}.csv"
         self._preparar_csv()
 
     def _preparar_csv(self):
@@ -17,7 +18,9 @@ class RecolectorIA:
 
     def guardar_ejemplo(self, ticks, direccion, resultado):
         """Guarda la secuencia de 120 ticks y lo que ocurrió."""
-        if len(ticks) < 120: return
+        if len(ticks) < 120:
+            print(f"⚠️ Muestra descartada: {len(ticks)}/120 ticks")
+            return
         with open(self.archivo, 'a', newline='') as f:
             writer = csv.writer(f)
             # Tomamos exactamente los últimos 120 ticks de la sesión

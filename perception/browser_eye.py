@@ -1,4 +1,6 @@
-import json, base64, re
+import base64
+import json
+import time
 from config import config as cfg
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
@@ -38,24 +40,30 @@ class BrowserEye:
     def get_price(self):
         """Extrae el precio del WebSocket filtrando por el activo de config.py."""
         try:
-            logs = self.driver.get_log('performance')
-            for entry in logs:
-                msg_data = json.loads(entry['message'])['message']
-                if msg_data['method'] == 'Network.webSocketFrameReceived':
-                    payload = msg_data['params']['response']['payloadData']
-                    
-                    try:
-                        decoded = base64.b64decode(payload).decode('utf-8', errors='ignore')
-                        # Filtramos por el ID del activo configurado
-                        if self.activo_esperado in decoded:
-                            data = json.loads(decoded)
-                            # Extraemos el precio (tercer elemento de la lista según el debug)
-                            if isinstance(data, list) and len(data[0]) >= 3:
-                                if data[0][0] == self.activo_esperado:
-                                    self.ultimo_precio = float(data[0][2])
-                                    return self.ultimo_precio
-                    except:
-                        continue
+            for _ in range(3):
+                logs = self.driver.get_log('performance')
+                for entry in logs:
+                    msg_data = json.loads(entry['message'])['message']
+                    if msg_data['method'] == 'Network.webSocketFrameReceived':
+                        payload = msg_data['params']['response']['payloadData']
+
+                        try:
+                            decoded = base64.b64decode(payload).decode('utf-8', errors='ignore')
+                            # Filtramos por el ID del activo configurado
+                            if self.activo_esperado in decoded:
+                                data = json.loads(decoded)
+                                # Extraemos el precio (tercer elemento de la lista según el debug)
+                                if isinstance(data, list) and data and isinstance(data[0], (list, tuple)) and len(data[0]) >= 3:
+                                    if data[0][0] == self.activo_esperado:
+                                        self.ultimo_precio = float(data[0][2])
+                                        return self.ultimo_precio
+                        except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError):
+                            continue
+
+                time.sleep(0.01)
             return self.ultimo_precio
-        except:
+        except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError):
+            return self.ultimo_precio
+        except Exception as e:
+            print(f"⚠️ Error leyendo WebSocket: {e}")
             return self.ultimo_precio

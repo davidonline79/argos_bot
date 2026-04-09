@@ -4,10 +4,18 @@ class InertiaStrategy:
 
     def analizar(self, ticks):
         """Analiza la tendencia e inercia de los últimos ticks."""
-        if len(ticks) < self.ticks_necesarios:
+        if not isinstance(ticks, list) or len(ticks) < self.ticks_necesarios:
+            return None
+
+        try:
+            ticks = [float(t) for t in ticks]
+        except (TypeError, ValueError):
             return None
             
         deltas = [ticks[i] - ticks[i-1] for i in range(1, len(ticks))]
+        if len(deltas) < 2:
+            return None
+
         direcciones = [1 if d > 0 else (-1 if d < 0 else 0) for d in deltas]
         tendencia_previa = sum(deltas[-7:-2])
         

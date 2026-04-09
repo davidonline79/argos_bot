@@ -33,24 +33,35 @@ class ArgosBunker:
         try:
             self.saldo_inicial = float(input("👉 Introduce Saldo Inicial: "))
             self.inicio_sesion = time.time()
-        except: return
+        except (TypeError, ValueError):
+            print("❌ Saldo inválido. Debes introducir un número.")
+            return
 
-        self.gestor = MasanielloNormal(caja_inicial=self.saldo_inicial, payout=92)
+        if self.saldo_inicial <= 0:
+            print("❌ Saldo inicial debe ser mayor que 0.")
+            return
+
+        self.gestor = MasanielloNormal(caja_inicial=self.saldo_inicial, payout=cfg.PAYOUT)
         ticks_filtro = []
 
         while True:
             fase = "ANALIZANDO"
             while fase in ["ANALIZANDO", "LATERAL"]:
                 p = self.ojo_radar.get_price()
-                if p:
-                    if not ticks_filtro or p != ticks_filtro[-1]: ticks_filtro.append(p)
+                if p is not None:
+                    if not ticks_filtro or p != ticks_filtro[-1]:
+                        ticks_filtro.append(p)
+                        ticks_filtro = ticks_filtro[-240:]
                     fase, _ = self.filtro.analizar_fase(ticks_filtro)
                 
                 self.ui.render(fase, len(ticks_filtro), self.gestor, self.saldo_inicial, self.inicio_sesion, self.historial_vueltas)
                 
                 if fase == "LATERAL":
                     print(f"\n⚠️ LATERAL. [ENTER] Re-analizar | [V] Sincronizar par")
-                    input(); ticks_filtro = []
+                    op_lat = input().strip().lower()
+                    if op_lat == 'v':
+                        self.engine.sincronizar_par()
+                    ticks_filtro = []
                 time.sleep(0.01)
 
             stake = self.gestor.calcular_stake()
@@ -62,7 +73,7 @@ class ArgosBunker:
 
             # Proyecciones
             profit_usd = self.gestor.caja_actual - self.saldo_inicial
-            pw = ((profit_usd + (stake * 0.92)) / self.saldo_inicial) * 100
+            pw = ((profit_usd + (stake * self.gestor.payout_rate)) / self.saldo_inicial) * 100
             pl = ((profit_usd - stake) / self.saldo_inicial) * 100
 
             self.ui.render(fase, len(ticks_filtro), self.gestor, self.saldo_inicial, self.inicio_sesion, self.historial_vueltas, stake, pw, pl)

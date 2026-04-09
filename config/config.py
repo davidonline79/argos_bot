@@ -1,6 +1,12 @@
+import os
+
 # --- CONFIGURACIÓN DE TELEGRAM ---
-TELEGRAM_TOKEN = "8614329469:AAE0qrPUkB9-39ETmTi7f9a9ZshbqzbdGO4"
-TELEGRAM_CHAT_ID = 719364198
+# Usa variables de entorno para no exponer secretos en el repositorio.
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
+TELEGRAM_CHAT_ID = int(os.getenv("TELEGRAM_CHAT_ID", "719364198"))
+
+# --- GESTIÓN DE RIESGO ---
+PAYOUT = float(os.getenv("PAYOUT", "92"))
 
 # --- CONFIGURACIÓN DINÁMICA ---
 ACTIVO_ID = "AUDCAD_otc"

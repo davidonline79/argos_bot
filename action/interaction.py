@@ -35,6 +35,11 @@ class CyborgHand:
         target_x = random.randint(min(self.tl[0], self.br[0]), max(self.tl[0], self.br[0]))
         target_y = random.randint(min(self.tl[1], self.br[1]), max(self.tl[1], self.br[1]))
 
+        # Clamp al tamaño de pantalla actual para evitar coordenadas fuera de rango.
+        screen_w, screen_h = pyautogui.size()
+        target_x = max(0, min(target_x, screen_w - 1))
+        target_y = max(0, min(target_y, screen_h - 1))
+
         duracion_viaje = random.uniform(0.4, 0.8)
         pyautogui.moveTo(target_x, target_y, duration=duracion_viaje, tween=pyautogui.easeOutQuad)
         

@@ -13,7 +13,7 @@ class TUIView:
         TUIView.limpiar()
         tiempo = str(timedelta(seconds=int(time.time() - inicio))) if inicio else "00:00:00"
         profit = gestor.caja_actual - saldo_ini
-        perc = (profit / saldo_ini) * 100
+        perc = ((profit / saldo_ini) * 100) if saldo_ini else 0.0
         
         print("╔" + "═"*62 + "╗")
         print(f"║ 🛰️  CENTRO DE MANDO ARGOS V2 {' ':<20} MODO ALPHA ║")

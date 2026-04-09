@@ -4,6 +4,11 @@ class MasanielloNormal:
     def __init__(self, caja_inicial, payout=92):
         self.caja_inicial = float(caja_inicial)
         self.caja_actual = self.caja_inicial
+
+        if self.caja_inicial <= 0:
+            raise ValueError("caja_inicial debe ser mayor que 0")
+        if payout <= 0 or payout >= 100:
+            raise ValueError("payout debe estar entre 0 y 100")
         
         self.payout_rate = payout / 100.0
         self.Q = 1.0 + self.payout_rate 
@@ -44,6 +49,8 @@ class MasanielloNormal:
         # MATEMÁTICA EXACTA
         P_actual = self._probabilidad_binomial(E, W)
         P_falla = self._probabilidad_binomial(E - 1, W)
+        if P_actual <= 0:
+            return "VUELTA_FALLIDA"
         
         fraccion = (P_actual - P_falla) / P_actual
         stake_exacto = self.caja_actual * fraccion

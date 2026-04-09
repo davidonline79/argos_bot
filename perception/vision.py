@@ -8,14 +8,19 @@ class AssetVerifier:
     def __init__(self):
         self.sct = mss.mss()
         try:
+            width = cfg.ZONA_PAR_BR[0] - cfg.ZONA_PAR_TL[0]
+            height = cfg.ZONA_PAR_BR[1] - cfg.ZONA_PAR_TL[1]
+            if width <= 0 or height <= 0:
+                raise ValueError("ZONA_PAR inválida: ancho/alto no positivos")
+
             self.region = {
                 "top": cfg.ZONA_PAR_TL[1],
                 "left": cfg.ZONA_PAR_TL[0],
-                "width": cfg.ZONA_PAR_BR[0] - cfg.ZONA_PAR_TL[0],
-                "height": cfg.ZONA_PAR_BR[1] - cfg.ZONA_PAR_TL[1]
+                "width": width,
+                "height": height
             }
-        except:
-            print("❌ Error en coordenadas ZONA_PAR")
+        except (IndexError, KeyError, TypeError, ValueError) as e:
+            print(f"❌ Error en coordenadas ZONA_PAR: {e}")
             self.region = None
 
     def obtener_par_pantalla(self):
@@ -34,7 +39,8 @@ class AssetVerifier:
             if len(limpio) >= 6:
                 return f"{limpio[:6]}_otc"
             return None
-        except:
+        except Exception as e:
+            print(f"⚠️ OCR no disponible: {e}")
             return None
 
     def confirmar_par_actual(self):

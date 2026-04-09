@@ -12,6 +12,8 @@ class MarketFilter:
         # Calculamos la volatilidad de la muestra
         precios = np.array(ticks[-self.ventana:])
         volatilidad = np.std(precios)
+        if volatilidad == 0:
+            return "LATERAL", 0
         
         # Cálculo de tendencia simple (pendiente)
         pendiente = abs(precios[-1] - precios[0])

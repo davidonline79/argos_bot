@@ -14,8 +14,9 @@ from brain.validator import SignalValidatorIA
 from brain.features import extract_features
 
 class ArgosBunker:
-    ANALISIS_SLEEP_S = 0.10   # 10 Hz -> ~300 ticks en ~30s
-    ANALISIS_BUFFER_TICKS = 600
+    CAPTURA_SLEEP_S = 0.01     # 100 Hz - captura agresiva sin parar
+    ANALISIS_MIN_TICKS = 30    # Analiza tan pronto como tenga 30+ ticks
+    ANALISIS_BUFFER_TICKS = 1200  # Acumula más historia para S/R largo plazo
     SR_PROXIMIDAD_PUNTOS = 0.0005  # ~5 pips en pares FX de 5 decimales
 
     def __init__(self):
@@ -37,15 +38,23 @@ class ArgosBunker:
         self.saldo_inicial, self.inicio_sesion, self.historial_vueltas = 0.0, 0, []
         self.operaciones_cerradas = 0
 
-    def _analizar_fase_mercado(self, ticks_filtro):
-        fase = "ANALIZANDO"
-        while fase in ["ANALIZANDO", "LATERAL"]:
+    def _capturar_y_analizar(self, ticks_filtro):
+        """Captura continua sin parar + análisis inmediato de fase.
+        Devuelve (fase, ticks_filtro) cuando hay suficientes datos y está listo para operar.
+        """
+        while True:
+            # Captura agresiva: cada 0.01s sin parar
             p = self.ojo_radar.get_price()
             if p is not None:
                 if not ticks_filtro or p != ticks_filtro[-1]:
                     ticks_filtro.append(p)
                     ticks_filtro = ticks_filtro[-self.ANALISIS_BUFFER_TICKS:]
+
+            # Análisis inmediato si tenemos datos suficientes
+            if len(ticks_filtro) >= self.ANALISIS_MIN_TICKS:
                 fase, _ = self.filtro.analizar_fase(ticks_filtro)
+            else:
+                fase = "ANALIZANDO"
 
             self.ui.render(
                 fase,
@@ -56,16 +65,20 @@ class ArgosBunker:
                 self.historial_vueltas,
             )
 
+            # Si está en TENDENCIA/ESTABLE, estamos listos para operar
+            if fase in ["TENDENCIA", "ESTABLE"]:
+                return fase, ticks_filtro
+
+            # Si está LATERAL, da opción de continuar o sincronizar
             if fase == "LATERAL":
-                print("\n⚠️ LATERAL. [ENTER] Re-analizar | [V] Sincronizar par")
+                print("\n⚠️ LATERAL. [ENTER] Continuar análisis | [V] Sincronizar par")
                 op_lat = input().strip().lower()
                 if op_lat == 'v':
                     self.engine.sincronizar_par()
                 ticks_filtro = []
+                continue
 
-            time.sleep(self.ANALISIS_SLEEP_S)
-
-        return fase, ticks_filtro
+            time.sleep(self.CAPTURA_SLEEP_S)
 
     def _veto_por_sr(self, senal, ticks_filtro):
         if not ticks_filtro:
@@ -119,7 +132,7 @@ class ArgosBunker:
         ticks_filtro = []
 
         while True:
-            fase, ticks_filtro = self._analizar_fase_mercado(ticks_filtro)
+            fase, ticks_filtro = self._capturar_y_analizar(ticks_filtro)
 
             stake = self.gestor.calcular_stake()
             if isinstance(stake, str):

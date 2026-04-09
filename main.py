@@ -21,7 +21,7 @@ from brain.features import extract_features
 class ArgosBunker:
     CAPTURA_SLEEP_S = 0.01     # 100 Hz - captura agresiva sin parar
     ANALISIS_MIN_TICKS = 30    # Analiza tan pronto como tenga 30+ ticks
-    ANALISIS_BUFFER_TICKS = 1200  # Acumula más historia para S/R largo plazo
+    ANALISIS_BUFFER_TICKS = 36000  # 6 minutos de histórico (360 seg * 100 Hz)
     SR_PROXIMIDAD_PUNTOS = 0.0005  # ~5 pips en pares FX de 5 decimales
 
     def __init__(self):
@@ -101,9 +101,8 @@ class ArgosBunker:
                 return fase, ticks_filtro
 
             if fase == "LATERAL":
-                print("\n⛔ LATERAL. [ENTER] Continuar análisis")
-                input()
-                ticks_filtro.clear()
+                print("\n⛔ LATERAL. Acumulando datos para confirmar tendencia...")
+                # NO borrar datos - seguir acumulando para confirmar cambio
                 continue
 
             time.sleep(self.CAPTURA_SLEEP_S)
@@ -225,8 +224,8 @@ class ArgosBunker:
                 break
             
             if fase == "LATERAL":
-                print("\n⛔ LATERAL → NO OPERAR.")
-                input()
+                print("\n⛔ LATERAL → Acumulando datos para entrada a tendencia...")
+                # NO borrar ticks_filtro - mantener histórico para confirmar cambio
                 continue
             
             # Para vueltas que no sean la primera, mostrar Masaniello aquí
@@ -246,19 +245,20 @@ class ArgosBunker:
                     continue
             else:
                 # VALIDACIÓN MANUAL
-                print(f"\n👉 [ENTER] Validar | [Q] Salir: ")
+                print(f"\n👉 [ENTER] Validar cambio de precio | [Q] Salir: ")
                 op = input().lower()
                 if op == 'q':
                     break
                 
                 senal = self._generar_senal_automatica(list(ticks_filtro))
                 if not senal:
-                    print(f"⏸️ Sin señal.")
+                    print(f"⏸️ Sin señal válida aún. Continuando...")
+                    # NO borrar - seguir acumulando datos
                     continue
 
             ts = time.strftime("%H:%M:%S")
             if not self._validar_senal_cascada(senal, list(ticks_filtro)):
-                ticks_filtro.clear()
+                # NO borrar datos - seguir acumulando para próxima señal
                 continue
             
             feats = extract_features(list(ticks_filtro))

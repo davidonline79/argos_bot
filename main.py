@@ -167,6 +167,72 @@ class ArgosBunker:
         """Muestra el histórico de zonas S/R importante."""
         print(self.historico_sr.resumen())
 
+    def _validar_resultado_automatico(self, senal, stake_valor, max_intentos=60):
+        """Valida automáticamente W/L leyendo el saldo de la plataforma.
+        
+        1. Lee saldo antes de disparo
+        2. Ejecuta disparo
+        3. Espera a que se complete (polling cada 1s, max 60s)
+        4. Lee saldo después
+        5. Compara y determina W/L automáticamente
+        
+        Returns: 'W', 'L', o 'E' (empate)
+        """
+        # 1. Leer saldo ANTES
+        saldo_antes = self.ojo_visual.obtener_saldo_pantalla()
+        if saldo_antes is None:
+            print("⚠️ No se pudo leer saldo inicial - validación manual")
+            res = ""
+            while res not in ['W', 'L', 'E']:
+                res = input(f"\n📊 {senal} (W/L/E): ").upper()
+            return res
+        
+        print(f"💰 Saldo ANTES: ${saldo_antes:.2f}")
+        
+        # 2. Ejecutar disparo
+        self.mano.ganar_foco_estocastico()
+        self.mano.ejecutar_disparo(senal)
+        
+        # 3. Esperar a que complete (máx 60 segundos, polling cada 1s)
+        print(f"⏳ Esperando resultado de operación (máx 60s)...")
+        saldo_despues = None
+        
+        for intento in range(max_intentos):
+            time.sleep(1)
+            saldo_despues = self.ojo_visual.obtener_saldo_pantalla()
+            
+            if saldo_despues is not None and abs(saldo_despues - saldo_antes) > 0.01:
+                # Saldo cambió significativamente = operación completada
+                break
+            
+            # Mostrar progreso cada 5 segundos
+            if (intento + 1) % 5 == 0:
+                print(f"  {intento + 1}s... ", end='', flush=True)
+        
+        if saldo_despues is None or abs(saldo_despues - saldo_antes) <= 0.01:
+            print("\n⚠️ No se pudo detectar cambio de saldo - validación manual")
+            res = ""
+            while res not in ['W', 'L', 'E']:
+                res = input(f"\n📊 {senal} (W/L/E): ").upper()
+            return res
+        
+        print(f"\n💰 Saldo DESPUÉS: ${saldo_despues:.2f}")
+        diferencia = saldo_despues - saldo_antes
+        print(f"📊 Cambio: ${diferencia:+.2f}")
+        
+        # 4. Comparar y determinar resultado
+        if diferencia > 0:  # Win
+            resultado = 'W'
+            print(f"✅ GANADA AUTOMÁTICA (${diferencia:+.2f})")
+        elif diferencia < 0:  # Loss
+            resultado = 'L'
+            print(f"❌ PÉRDIDA AUTOMÁTICA (${diferencia:+.2f})")
+        else:  # Empate
+            resultado = 'E'
+            print(f"➖ EMPATE")
+        
+        return resultado
+
     def _debe_detener_sesion(self):
         if self.operaciones_cerradas >= cfg.MAX_OPERACIONES_SESION:
             print(f"🛑 Límite de operaciones alcanzado ({cfg.MAX_OPERACIONES_SESION}).")
@@ -280,15 +346,9 @@ class ArgosBunker:
             if self.validador.activo:
                 print(f"\n✅ IA OK — P(Win)={prob:.1%}")
             
-            self.mano.ganar_foco_estocastico()
-            self.mano.ejecutar_disparo(senal)
-            
+            # Ejecutar disparo y validar automáticamente W/L
             self.registro_vuelta_actual.agregar_operacion(senal, stake, "?")
-            
-            res = ""
-            while res not in ['W', 'L', 'E']:
-                res = input(f"\n📊 {senal} (W/L/E): ").upper()
-            
+            res = self._validar_resultado_automatico(senal, stake)
             self.registro_vuelta_actual.operaciones[-1].resultado = res
             
             if res in ['W', 'L']:

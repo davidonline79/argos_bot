@@ -10,17 +10,17 @@ class CyborgHand:
         self.br = cfg.ZONA_SEGURA_BR
 
     def _latencia_cognitiva(self):
-        retraso = random.gauss(0.22, 0.03)
-        time.sleep(max(0.15, min(retraso, 0.35)))
+        retraso = random.gauss(0.32, 0.06)
+        time.sleep(max(0.20, min(retraso, 0.45)))
 
     def _disparo_humanizado_combo(self, modificador, tecla):
         self._latencia_cognitiva()
         pyautogui.keyDown(modificador)
-        time.sleep(random.uniform(0.03, 0.07)) 
+        time.sleep(random.uniform(0.20, 0.30))
         pyautogui.keyDown(tecla)
-        time.sleep(random.uniform(0.05, 0.15)) 
+        time.sleep(random.uniform(0.25, 0.40))
         pyautogui.keyUp(tecla)
-        time.sleep(random.uniform(0.02, 0.05))
+        time.sleep(random.uniform(0.20, 0.30))
         pyautogui.keyUp(modificador)
 
     def ejecutar_disparo(self, senal):
@@ -43,5 +43,5 @@ class CyborgHand:
         duracion_viaje = random.uniform(0.4, 0.8)
         pyautogui.moveTo(target_x, target_y, duration=duracion_viaje, tween=pyautogui.easeOutQuad)
         
-        time.sleep(random.uniform(0.1, 0.2))
+        time.sleep(random.uniform(0.20, 0.35))
         pyautogui.click()

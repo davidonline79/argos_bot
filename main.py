@@ -5,7 +5,7 @@ from perception.vision import AssetVerifier
 from action.interaction import CyborgHand
 from core.masaniello_demo import MasanielloNormal
 from core.strategy import InertiaStrategy
-from core.market_analyzer import MarketFilter
+from core.market_analyzer import MarketFilter, SRDetector
 from utils.logger import ArgosLogger
 from utils.tui_view import TUIView
 from core.engine import BunkerEngine
@@ -14,13 +14,18 @@ from brain.validator import SignalValidatorIA
 from brain.features import extract_features
 
 class ArgosBunker:
+    ANALISIS_SLEEP_S = 0.10   # 10 Hz -> ~300 ticks en ~30s
+    ANALISIS_BUFFER_TICKS = 600
+    SR_PROXIMIDAD_PUNTOS = 0.0005  # ~5 pips en pares FX de 5 decimales
+
     def __init__(self):
         # Inicialización de componentes externos
         self.ojo_radar = BrowserEye() 
         self.ojo_visual = AssetVerifier()
         self.mano = CyborgHand()
         self.estrategia = InertiaStrategy()
-        self.filtro = MarketFilter()
+        self.filtro = MarketFilter(ventana_ticks=300)
+        self.sr_detector = SRDetector(ventana_analisis=300, sensibilidad=10)
         
         # Nuevos módulos externalizados
         self.engine = BunkerEngine(self.ojo_radar, self.ojo_visual, self.estrategia)
@@ -31,6 +36,59 @@ class ArgosBunker:
 
         self.saldo_inicial, self.inicio_sesion, self.historial_vueltas = 0.0, 0, []
         self.operaciones_cerradas = 0
+
+    def _analizar_fase_mercado(self, ticks_filtro):
+        fase = "ANALIZANDO"
+        while fase in ["ANALIZANDO", "LATERAL"]:
+            p = self.ojo_radar.get_price()
+            if p is not None:
+                if not ticks_filtro or p != ticks_filtro[-1]:
+                    ticks_filtro.append(p)
+                    ticks_filtro = ticks_filtro[-self.ANALISIS_BUFFER_TICKS:]
+                fase, _ = self.filtro.analizar_fase(ticks_filtro)
+
+            self.ui.render(
+                fase,
+                len(ticks_filtro),
+                self.gestor,
+                self.saldo_inicial,
+                self.inicio_sesion,
+                self.historial_vueltas,
+            )
+
+            if fase == "LATERAL":
+                print("\n⚠️ LATERAL. [ENTER] Re-analizar | [V] Sincronizar par")
+                op_lat = input().strip().lower()
+                if op_lat == 'v':
+                    self.engine.sincronizar_par()
+                ticks_filtro = []
+
+            time.sleep(self.ANALISIS_SLEEP_S)
+
+        return fase, ticks_filtro
+
+    def _veto_por_sr(self, senal, ticks_filtro):
+        if not ticks_filtro:
+            return False
+
+        precio_actual = ticks_filtro[-1]
+        soportes, resistencias = self.sr_detector.detectar_niveles(ticks_filtro)
+
+        if senal == 'CALL' and self.sr_detector.cerca_de_nivel(
+            precio_actual,
+            resistencias,
+            self.SR_PROXIMIDAD_PUNTOS,
+        ):
+            return True
+
+        if senal == 'PUT' and self.sr_detector.cerca_de_nivel(
+            precio_actual,
+            soportes,
+            self.SR_PROXIMIDAD_PUNTOS,
+        ):
+            return True
+
+        return False
 
     def _debe_detener_sesion(self):
         if self.operaciones_cerradas >= cfg.MAX_OPERACIONES_SESION:
@@ -61,24 +119,7 @@ class ArgosBunker:
         ticks_filtro = []
 
         while True:
-            fase = "ANALIZANDO"
-            while fase in ["ANALIZANDO", "LATERAL"]:
-                p = self.ojo_radar.get_price()
-                if p is not None:
-                    if not ticks_filtro or p != ticks_filtro[-1]:
-                        ticks_filtro.append(p)
-                        ticks_filtro = ticks_filtro[-240:]
-                    fase, _ = self.filtro.analizar_fase(ticks_filtro)
-                
-                self.ui.render(fase, len(ticks_filtro), self.gestor, self.saldo_inicial, self.inicio_sesion, self.historial_vueltas)
-                
-                if fase == "LATERAL":
-                    print(f"\n⚠️ LATERAL. [ENTER] Re-analizar | [V] Sincronizar par")
-                    op_lat = input().strip().lower()
-                    if op_lat == 'v':
-                        self.engine.sincronizar_par()
-                    ticks_filtro = []
-                time.sleep(0.01)
+            fase, ticks_filtro = self._analizar_fase_mercado(ticks_filtro)
 
             stake = self.gestor.calcular_stake()
             if isinstance(stake, str):
@@ -104,6 +145,12 @@ class ArgosBunker:
                 ticks_filtro = []; continue
 
             senal, ts = self.engine.esperar_senal()
+
+            # ─── Veto S/R: Seguridad geométrica ───────────────────────────────
+            if self._veto_por_sr(senal, ticks_filtro):
+                print("\n[VETO S/R] Proximidad a zona crítica.")
+                ticks_filtro = []
+                continue
 
             # ─── Veto de IA ───────────────────────────────────────────────────────
             feats  = extract_features(ticks_filtro)

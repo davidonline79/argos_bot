@@ -1,28 +1,47 @@
-import csv, os
+import csv
+import os
 from datetime import datetime
+
+from brain.features import CABECERA_DATASET_IA
+
 
 class RecolectorIA:
     def __init__(self):
-        # Se versiona por fecha para evitar mezclar sesiones de estrategia distintas.
-        self.archivo = f"dataset_argos_{datetime.now().strftime('%Y%m%d')}.csv"
+        hoy = datetime.now().strftime('%Y%m%d')
+        # CSV de ticks crudos: auditoría + replay de sesión
+        self.archivo = f"dataset_argos_{hoy}.csv"
+        # CSV de features procesadas: entrenamiento del modelo IA
+        self.archivo_features = f"dataset_argos_features_{hoy}.csv"
         self._preparar_csv()
 
     def _preparar_csv(self):
-        """Crea el archivo con cabeceras si no existe."""
+        """Crea ambos archivos con cabeceras si no existen."""
         if not os.path.exists(self.archivo):
             with open(self.archivo, 'w', newline='') as f:
                 writer = csv.writer(f)
-                # 120 ticks de contexto + la dirección de la señal + resultado final
                 cabecera = [f"tick_{i}" for i in range(120)] + ["direccion", "resultado"]
                 writer.writerow(cabecera)
 
-    def guardar_ejemplo(self, ticks, direccion, resultado):
-        """Guarda la secuencia de 120 ticks y lo que ocurrió."""
+        if not os.path.exists(self.archivo_features):
+            with open(self.archivo_features, 'w', newline='') as f:
+                writer = csv.writer(f)
+                writer.writerow(CABECERA_DATASET_IA)
+
+    def guardar_ejemplo(self, ticks: list, direccion: str, resultado: str) -> None:
+        """Guarda los últimos 120 ticks crudos (auditoría)."""
         if len(ticks) < 120:
             print(f"⚠️ Muestra descartada: {len(ticks)}/120 ticks")
             return
         with open(self.archivo, 'a', newline='') as f:
             writer = csv.writer(f)
-            # Tomamos exactamente los últimos 120 ticks de la sesión
-            fila = ticks[-120:] + [direccion, resultado]
-            writer.writerow(fila)
+            writer.writerow(ticks[-120:] + [direccion, resultado])
+
+    def guardar_features_ejemplo(self, feats: list, direccion: str, resultado: str) -> None:
+        """Guarda las 20 features procesadas + etiqueta para entrenar la IA."""
+        if feats is None or len(feats) != 20:
+            return
+        etiqueta  = 1 if resultado == 'W' else 0
+        dir_enc   = 1 if direccion == 'CALL' else 0
+        with open(self.archivo_features, 'a', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(feats + [dir_enc, etiqueta])

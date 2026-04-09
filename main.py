@@ -1,15 +1,17 @@
 import sys, time
 from config import config as cfg
-from perception.browser_eye import BrowserEye 
+from perception.browser_eye import BrowserEye
 from perception.vision import AssetVerifier
 from action.interaction import CyborgHand
 from core.masaniello_demo import MasanielloNormal
 from core.strategy import InertiaStrategy
-from core.market_analyzer import MarketFilter 
+from core.market_analyzer import MarketFilter
 from utils.logger import ArgosLogger
 from utils.tui_view import TUIView
 from core.engine import BunkerEngine
 from brain.recolector_datos import RecolectorIA
+from brain.validator import SignalValidatorIA
+from brain.features import extract_features
 
 class ArgosBunker:
     def __init__(self):
@@ -25,8 +27,22 @@ class ArgosBunker:
         self.ui = TUIView()
         self.recolector = RecolectorIA()
         self.escriba = ArgosLogger()
-        
+        self.validador = SignalValidatorIA(umbral=cfg.IA_UMBRAL_VETO)
+
         self.saldo_inicial, self.inicio_sesion, self.historial_vueltas = 0.0, 0, []
+        self.operaciones_cerradas = 0
+
+    def _debe_detener_sesion(self):
+        if self.operaciones_cerradas >= cfg.MAX_OPERACIONES_SESION:
+            print(f"🛑 Límite de operaciones alcanzado ({cfg.MAX_OPERACIONES_SESION}).")
+            return True
+
+        perdida_pct = ((self.saldo_inicial - self.gestor.caja_actual) / self.saldo_inicial) * 100
+        if perdida_pct >= cfg.STOP_LOSS_SESION_PCT:
+            print(f"🛑 Stop-loss de sesión alcanzado ({perdida_pct:.2f}%).")
+            return True
+
+        return False
 
     def iniciar(self):
         self.ojo_radar.activo_esperado = cfg.ACTIVO_ID
@@ -77,6 +93,9 @@ class ArgosBunker:
             pl = ((profit_usd - stake) / self.saldo_inicial) * 100
 
             self.ui.render(fase, len(ticks_filtro), self.gestor, self.saldo_inicial, self.inicio_sesion, self.historial_vueltas, stake, pw, pl)
+
+            if self._debe_detener_sesion():
+                break
             
             op = input("\n👉 [ENTER] Armar | [V] Sincronizar | [Q] Salir: ").lower()
             if op == 'q': break
@@ -84,20 +103,40 @@ class ArgosBunker:
                 self.engine.sincronizar_par()
                 ticks_filtro = []; continue
 
-            self.mano.ganar_foco_estocastico()
             senal, ts = self.engine.esperar_senal()
+
+            # ─── Veto de IA ───────────────────────────────────────────────────────
+            feats  = extract_features(ticks_filtro)
+            vetado, prob = self.validador.veto(ticks_filtro, senal)
+            if vetado:
+                print(f"\n🤖 VETO IA — P(Win)={prob:.1%} < {cfg.IA_UMBRAL_VETO:.0%}. Señal descartada.")
+                ticks_filtro = []
+                continue
+
+            if self.validador.activo:
+                print(f"\n✅ IA APROBADA — P(Win)={prob:.1%}")
+
+            self.mano.ganar_foco_estocastico()
             self.mano.ejecutar_disparo(senal)
-            
+
             res = ""
             while res not in ['W', 'L', 'E', 'V']:
                 res = input(f"📊 RESULTADO {senal} (W/L/E o 'V' sincronizar): ").upper()
-            
+
             if res == 'V': self.engine.sincronizar_par(); ticks_filtro = []; continue
-            if res in ['W', 'L']: self.recolector.guardar_ejemplo(ticks_filtro, senal, res)
+
+            if res in ['W', 'L']:
+                self.recolector.guardar_ejemplo(ticks_filtro, senal, res)
+                self.recolector.guardar_features_ejemplo(feats, senal, res)
+
+            if res in ['W', 'L', 'E']:
+                self.operaciones_cerradas += 1
 
             self.gestor.registrar_resultado(res, float(f"{stake:.2f}"))
             self.escriba.registrar_operativa(ts, self.gestor.num_vuelta, senal, stake, res, self.gestor.caja_actual)
 
 if __name__ == "__main__":
-    try: ArgosBunker().iniciar()
+    try:
+        cfg.validar_configuracion()
+        ArgosBunker().iniciar()
     except KeyboardInterrupt: sys.exit()

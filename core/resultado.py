@@ -26,6 +26,10 @@ class ResultadoValidator:
             time.sleep(pausa)
         return ultimo
 
+    def leer_saldo_actual(self, intentos=8, pausa=0.2):
+        """Lectura pública de saldo para reconciliación externa."""
+        return self._leer_saldo_con_reintentos(intentos=intentos, pausa=pausa)
+
     def validar(self, senal, stake, max_intentos=35, espera_minima_seg=20):
         """Ejecuta el disparo y detecta W/L comparando saldo antes/después.
 

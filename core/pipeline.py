@@ -66,19 +66,21 @@ class OperacionPipeline:
         # 4. Disparo + resultado automático
         registro_vuelta.agregar_operacion(senal, stake, "?")
         res = self.resultado_validator.validar(senal, stake, max_intentos=35, espera_minima_seg=20)
-        registro_vuelta.operaciones[-1].resultado = res
+        
+        # Reconciliación final con saldo real de Pocket para corregir W/L/E falsos.
+        saldo_real = self.resultado_validator.leer_saldo_actual(intentos=8, pausa=0.2)
 
         # 5. Guardar datos de entrenamiento
-        if res in ['W', 'L']:
-            self.recolector.guardar_ejemplo(ticks, senal, res)
-            self.recolector.guardar_features_ejemplo(feats, senal, res)
+        res_efectivo = gestor.registrar_resultado(res, float(f"{stake:.2f}"), saldo_real=saldo_real)
+        registro_vuelta.operaciones[-1].resultado = res_efectivo
 
-        # 6. Actualizar gestor
-        gestor.registrar_resultado(res, float(f"{stake:.2f}"))
+        if res_efectivo in ['W', 'L']:
+            self.recolector.guardar_ejemplo(ticks, senal, res_efectivo)
+            self.recolector.guardar_features_ejemplo(feats, senal, res_efectivo)
 
         # 7. Log
         self.escriba.registrar_operativa(
-            ts, gestor.num_vuelta, senal, stake, res, gestor.caja_actual)
+            ts, gestor.num_vuelta, senal, stake, res_efectivo, gestor.caja_actual)
 
         # 8. Actualizar zonas S/R
         soportes, resistencias = self.sr_detector.detectar_niveles(ticks)
@@ -87,5 +89,5 @@ class OperacionPipeline:
         for r in resistencias:
             self.historico_sr.agregar_zona("RESISTENCIA", r)
 
-        return res
+        return res_efectivo
 

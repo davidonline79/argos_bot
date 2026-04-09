@@ -70,7 +70,51 @@ class MasanielloNormal:
         self._recalcular_stake = False
         return self._stake_actual
 
-    def registrar_resultado(self, resultado, importe):
+    def registrar_resultado(self, resultado, importe, saldo_real=None):
+        """Registra resultado y opcionalmente reconcilia con saldo real de Pocket.
+
+        Returns:
+            str: resultado efectivo aplicado ('W'|'L'|'E')
+        """
+        resultado_efectivo = resultado
+
+        if saldo_real is not None:
+            saldo_antes = self.caja_actual
+            delta_real = float(saldo_real) - saldo_antes
+
+            if delta_real > 0.01:
+                resultado_efectivo = 'W'
+            elif delta_real < -0.01:
+                resultado_efectivo = 'L'
+            else:
+                resultado_efectivo = 'E'
+
+            if resultado_efectivo != resultado:
+                print(f"🔄 Corrección por saldo Pocket: {resultado} -> {resultado_efectivo}")
+
+            self.caja_actual = float(saldo_real)
+
+            if resultado_efectivo == 'W':
+                self.historial.append('W')
+                self._stake_actual = None
+                self._recalcular_stake = True
+                ganancia = self._fmt_money(max(0.0, delta_real))
+                saldo_txt = self._fmt_money(self.caja_actual)
+                print(f"✅ GANADA | +${ganancia} | Saldo Interno: ${saldo_txt}")
+            elif resultado_efectivo == 'L':
+                self.historial.append('L')
+                self.perdida_acumulada += max(0.0, -delta_real)
+                self._stake_actual = None
+                self._recalcular_stake = True
+                perdida = self._fmt_money(max(0.0, -delta_real))
+                saldo_txt = self._fmt_money(self.caja_actual)
+                print(f"❌ PERDIDA | -${perdida} | Saldo Interno: ${saldo_txt}")
+            else:
+                self._recalcular_stake = False
+                print("➖ EMPATE | Saldo devuelto. Tiro nulo.")
+
+            return resultado_efectivo
+
         if resultado == 'W':
             self.caja_actual += (importe * self.payout_rate)
             self.historial.append('W')
@@ -91,6 +135,8 @@ class MasanielloNormal:
         elif resultado == 'E':
             self._recalcular_stake = False
             print("➖ EMPATE | Saldo devuelto. Tiro nulo.")
+
+        return resultado
 
     def reset_vuelta(self, estado):
         print(f"\n🔄 --- FIN DE VUELTA {self.num_vuelta} [{estado}] ---")

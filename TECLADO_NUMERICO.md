@@ -93,7 +93,7 @@ Una vez presionas ENTER:
 🔄 Iniciando cambio de saldo a $5000.00...
   1️⃣ Click en zona de saldo @ (1720, 75)
   2️⃣ Verificando si teclado está abierto...
-✅ Teclado abierto (detectado: 'Ingrese nuevo saldo')
+✅ Teclado abierto (detectado OCR: 'Calculadora')
   3️⃣ Escribiendo saldo...
 📝 Escribiendo saldo: $5000.00
   Borrando contenido anterior...
@@ -117,14 +117,30 @@ Una vez presionas ENTER:
 
 ## 🔍 Verificación Visual (OCR)
 
-Para que el bot verifique que el teclado está abierto:
+Para que el bot verifique que el teclado está abierto, busca la palabra **"Calculadora"**:
 
-1. **Zona de Detección**: Área donde aparece el texto como "Ingrese nuevo saldo"
-2. **Palabras Clave**: El script busca "Ingrese", "numerico", "saldo", etc.
+1. **OCR Lee automáticamente** la zona donde está el título
+2. **Detecta "Calculadora"** → Teclado abierto ✅
+3. **Si OCR falla** → Continúa de todas formas (fallback seguro)
 
-Si el OCR falla:
-- ⚠️ `Advertencia: No se pudo verificar que teclado está abierto`
-- Continúa de todas formas (OCR no siempre es 100% confiable)
+Ejemplo visual:
+```
+┌─────────────────────────────┐
+│ Calculadora  ← OCR DETECTA  │
+├─────────────────────────────┤
+│ $4.67                       │
+│                             │
+│ 7  8  9                    │
+│ 4  5  6                    │
+│ 1  2  3                    │
+│ .  0  ← (X - borrar)       │
+└─────────────────────────────┘
+```
+
+Si OCR tiene dificultades:
+- Ajusta la "Zona de Detección" para que capture todo el título
+- Verifica que la letra sea clara y visible
+- Los mismos botones también funcionan como verificación visual indirecta
 
 ## 🎨 Humanización de Clicks
 
@@ -155,13 +171,16 @@ Y asegúrate de capturar TODOS los botones.
 ### Problema: "Teclado NO detectado"
 
 ```
-❌ Teclado NO detectado (OCR: 'Loading platform...')
+⚠️ Teclado NO detectado (OCR: 'Loading platform...')
 ```
 
 **Solución**:
-1. Captura nuevamente la "Zona de Detección"
-2. Asegúrate que la zona incluya donde aparece el texto
-3. Verifica que tienes bien instalado `pytesseract` y `tesseract`
+1. La zona de detección debe capturar exactamente el título "Calculadora"
+2. Asegúrate que en el script de configuración capturaste bien:
+   - Esquina superior izquierda del texto "Calculadora"
+   - Esquina inferior derecha del mismo texto
+3. Si el OCR sigue sin detectarlo, **continúa de todas formas** (el bot tiene fallback)
+4. Verifica que el título está visible y legible en la pantalla
 
 ### Problema: Clicks en posición incorrecta
 
@@ -222,8 +241,8 @@ TECLADO_NUMERICO = {
         "aceptar": {"top": 515, "left": 880, "width": 50, "height": 50}
     },
     "verificacion_ocr": {
-        "zona_deteccion": {"top": 200, "left": 600, "width": 400, "height": 50},
-        "texto_esperar": ["Ingrese", "numerico", "nuevo"]
+        "zona_deteccion": {"top": 60, "left": 20, "width": 280, "height": 40},
+        "texto_esperar": ["Calculadora"]  # ← Detecta palabra "Calculadora"
     }
 }
 ```

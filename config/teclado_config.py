@@ -20,7 +20,7 @@
 #       "borrar": {"top": 520, "left": 880, "width": 60, "height": 60},
 #       "aceptar": {"top": 520, "left": 950, "width": 60, "height": 60}
 #     },
-#     "texto_pantalla": "Ingrese nuevo saldo"  # Texto para verificar que está abierto
+#     "texto_pantalla": "Calculadora"  # Texto para verificar que está abierto
 #   }
 # }
 
@@ -55,6 +55,6 @@ TECLADO_NUMERICO = {
             "width": 0,
             "height": 0
         },
-        "texto_esperar": ["Ingrese", "numerico", "saldo"]  # Palabras clave que indican teclado abierto
+        "texto_esperar": ["Calculadora"]  # Detecta palabra "Calculadora" para saber si está abierto
     }
 }

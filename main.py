@@ -1,4 +1,5 @@
 import sys, time
+from collections import deque
 from config import config as cfg
 from perception.browser_eye import BrowserEye
 from perception.vision import AssetVerifier
@@ -40,19 +41,20 @@ class ArgosBunker:
 
     def _capturar_y_analizar(self, ticks_filtro):
         """Captura continua sin parar + análisis inmediato de fase.
+        Usa deque con maxlen para limitar memoria sin crecimiento descontrolado.
         Devuelve (fase, ticks_filtro) cuando hay suficientes datos y está listo para operar.
         """
         while True:
             # Captura agresiva: cada 0.01s sin parar
             p = self.ojo_radar.get_price()
             if p is not None:
+                # deque con maxlen descarta automáticamente el más antiguo al llegar al límite
                 if not ticks_filtro or p != ticks_filtro[-1]:
                     ticks_filtro.append(p)
-                    ticks_filtro = ticks_filtro[-self.ANALISIS_BUFFER_TICKS:]
 
             # Análisis inmediato si tenemos datos suficientes
             if len(ticks_filtro) >= self.ANALISIS_MIN_TICKS:
-                fase, _ = self.filtro.analizar_fase(ticks_filtro)
+                fase, _ = self.filtro.analizar_fase(list(ticks_filtro))
             else:
                 fase = "ANALIZANDO"
 
@@ -75,7 +77,7 @@ class ArgosBunker:
                 op_lat = input().strip().lower()
                 if op_lat == 'v':
                     self.engine.sincronizar_par()
-                ticks_filtro = []
+                ticks_filtro.clear()
                 continue
 
             time.sleep(self.CAPTURA_SLEEP_S)
@@ -129,7 +131,8 @@ class ArgosBunker:
             return
 
         self.gestor = MasanielloNormal(caja_inicial=self.saldo_inicial, payout=cfg.PAYOUT)
-        ticks_filtro = []
+        # Usar deque con maxlen para limitar memoria automáticamente
+        ticks_filtro = deque(maxlen=self.ANALISIS_BUFFER_TICKS)
 
         while True:
             fase, ticks_filtro = self._capturar_y_analizar(ticks_filtro)
@@ -155,22 +158,23 @@ class ArgosBunker:
             if op == 'q': break
             if op == 'v': 
                 self.engine.sincronizar_par()
-                ticks_filtro = []; continue
+                ticks_filtro.clear()
+                continue
 
             senal, ts = self.engine.esperar_senal()
 
             # ─── Veto S/R: Seguridad geométrica ───────────────────────────────
-            if self._veto_por_sr(senal, ticks_filtro):
+            if self._veto_por_sr(senal, list(ticks_filtro)):
                 print("\n[VETO S/R] Proximidad a zona crítica.")
-                ticks_filtro = []
+                ticks_filtro.clear()
                 continue
 
             # ─── Veto de IA ───────────────────────────────────────────────────────
-            feats  = extract_features(ticks_filtro)
-            vetado, prob = self.validador.veto(ticks_filtro, senal)
+            feats  = extract_features(list(ticks_filtro))
+            vetado, prob = self.validador.veto(list(ticks_filtro), senal)
             if vetado:
                 print(f"\n🤖 VETO IA — P(Win)={prob:.1%} < {cfg.IA_UMBRAL_VETO:.0%}. Señal descartada.")
-                ticks_filtro = []
+                ticks_filtro.clear()
                 continue
 
             if self.validador.activo:
@@ -186,7 +190,7 @@ class ArgosBunker:
             if res == 'V': self.engine.sincronizar_par(); ticks_filtro = []; continue
 
             if res in ['W', 'L']:
-                self.recolector.guardar_ejemplo(ticks_filtro, senal, res)
+                self.recolector.guardar_ejemplo(list(ticks_filtro), senal, res)
                 self.recolector.guardar_features_ejemplo(feats, senal, res)
 
             if res in ['W', 'L', 'E']:

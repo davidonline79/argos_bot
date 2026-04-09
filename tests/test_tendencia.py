@@ -5,7 +5,6 @@ import sys
 sys.path.insert(0, '/media/argos/chemita/argos_bot')
 
 from core.market_analyzer import MarketFilter, SRDetector
-from core.strategy import InertiaStrategy
 
 
 class TestDetectarDireccionTendencia:

@@ -19,6 +19,8 @@ class MasanielloNormal:
         
         self.historial = []
         self.num_vuelta = 1
+        self._stake_actual = None
+        self._recalcular_stake = True
         
         # Pilar de Seguridad: Stop Loss 20%
         self.limite_perdida_vuelta = self.caja_inicial * 0.20
@@ -31,6 +33,10 @@ class MasanielloNormal:
         for k in range(W, E + 1):
             prob += math.comb(E, k) * (self.p ** k) * ((1 - self.p) ** (E - k))
         return prob
+
+    @staticmethod
+    def _fmt_money(valor):
+        return f"{float(valor):.2f}".rstrip('0').rstrip('.')
 
     def calcular_stake(self):
         # 1. Comprobamos si hemos tocado el límite de pérdida del 20% en esta vuelta
@@ -46,6 +52,11 @@ class MasanielloNormal:
         if W <= 0: return "VUELTA_EXITOSA"
         if E < W: return "VUELTA_FALLIDA"
 
+        # Recalcular solo cuando venga marcado desde el resultado previo (W o L).
+        # En empate (E) se conserva el mismo stake.
+        if self._stake_actual is not None and not self._recalcular_stake:
+            return self._stake_actual
+
         # MATEMÁTICA EXACTA
         P_actual = self._probabilidad_binomial(E, W)
         P_falla = self._probabilidad_binomial(E - 1, W)
@@ -55,19 +66,30 @@ class MasanielloNormal:
         fraccion = (P_actual - P_falla) / P_actual
         stake_exacto = self.caja_actual * fraccion
         
-        return max(1.0, stake_exacto)
+        self._stake_actual = max(1.0, stake_exacto)
+        self._recalcular_stake = False
+        return self._stake_actual
 
     def registrar_resultado(self, resultado, importe):
         if resultado == 'W':
             self.caja_actual += (importe * self.payout_rate)
             self.historial.append('W')
-            print(f"✅ GANADA | +${importe * self.payout_rate:.2f} | Saldo Interno: ${self.caja_actual:.4f}")
+            self._stake_actual = None
+            self._recalcular_stake = True
+            ganancia = self._fmt_money(importe * self.payout_rate)
+            saldo_txt = self._fmt_money(self.caja_actual)
+            print(f"✅ GANADA | +${ganancia} | Saldo Interno: ${saldo_txt}")
         elif resultado == 'L':
             self.caja_actual -= importe
             self.perdida_acumulada += importe
             self.historial.append('L')
-            print(f"❌ PERDIDA | -${importe:.2f} | Saldo Interno: ${self.caja_actual:.4f}")
+            self._stake_actual = None
+            self._recalcular_stake = True
+            perdida = self._fmt_money(importe)
+            saldo_txt = self._fmt_money(self.caja_actual)
+            print(f"❌ PERDIDA | -${perdida} | Saldo Interno: ${saldo_txt}")
         elif resultado == 'E':
+            self._recalcular_stake = False
             print("➖ EMPATE | Saldo devuelto. Tiro nulo.")
 
     def reset_vuelta(self, estado):
@@ -75,4 +97,6 @@ class MasanielloNormal:
         self.num_vuelta += 1
         self.historial = []
         self.perdida_acumulada = 0.0
+        self._stake_actual = None
+        self._recalcular_stake = True
         print(f"🏦 INICIANDO VUELTA {self.num_vuelta} | Saldo Actual: ${self.caja_actual:.4f}\n")

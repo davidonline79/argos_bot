@@ -42,3 +42,33 @@ def test_registrar_resultado_modifica_saldo():
     m.registrar_resultado("L", 5)
     assert m.caja_actual == pytest.approx(104.2)
     assert m.perdida_acumulada == pytest.approx(5.0)
+
+
+def test_stake_se_recalcula_tras_perdida():
+    m = MasanielloNormal(caja_inicial=100, payout=92)
+
+    stake_1 = m.calcular_stake()
+    m.registrar_resultado("L", stake_1)
+    stake_2 = m.calcular_stake()
+
+    assert stake_2 != pytest.approx(stake_1)
+
+
+def test_stake_se_recalcula_despues_de_ganada():
+    m = MasanielloNormal(caja_inicial=100, payout=92)
+
+    stake_1 = m.calcular_stake()
+    m.registrar_resultado("W", stake_1)
+    stake_2 = m.calcular_stake()
+
+    assert stake_2 != pytest.approx(stake_1)
+
+
+def test_stake_se_mantiene_tras_empate():
+    m = MasanielloNormal(caja_inicial=100, payout=92)
+
+    stake_1 = m.calcular_stake()
+    m.registrar_resultado("E", stake_1)
+    stake_2 = m.calcular_stake()
+
+    assert stake_2 == pytest.approx(stake_1)

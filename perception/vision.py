@@ -52,39 +52,37 @@ class AssetVerifier:
     def obtener_saldo_pantalla(self):
         """Lee el saldo actual de la plataforma usando OCR.
         
-        Asume que el saldo está en la esquina superior derecha.
-        Si tu plataforma lo muestra en otro lugar, ajusta ZONA_SALDO en config.json
+        Requiere que ZONA_SALDO esté calibrada en config.json.
+        Usa: python tools/calibrar_zona_saldo.py
         """
+        import re
         try:
-            # Intenta usar ZONA_SALDO del config si existe, sino usa la esquina superior derecha
-            if hasattr(cfg, 'ZONA_SALDO') and cfg.ZONA_SALDO:
-                zona = cfg.ZONA_SALDO
-            else:
-                # Default: esquina superior derecha (adaptar según tu plataforma)
-                # Asume pantalla estándar 1920x1080, cuadro de 300x80 en esquina derecha
-                zona = {
-                    "top": 30,
-                    "left": 1620,
-                    "width": 300,
-                    "height": 80
-                }
-            
+            if not hasattr(cfg, 'ZONA_SALDO') or not cfg.ZONA_SALDO:
+                print("⚠️ ZONA_SALDO no calibrada. Ejecuta: python tools/calibrar_zona_saldo.py")
+                return None
+
+            zona = cfg.ZONA_SALDO
             img = np.array(self.sct.grab(zona))
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            resized = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-            _, thresh = cv2.threshold(resized, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-            
-            lectura = pytesseract.image_to_string(thresh, config='--oem 3 --psm 6')
-            
-            # Busca caracteres numéricos y puntos
-            import re
-            numeros = re.findall(r'\d+\.?\d*', lectura)
-            
-            if numeros:
-                # Toma el número más grande (probablemente el saldo)
-                saldo = float(max(numeros, key=lambda x: float(x)))
-                return saldo
-            
+
+            # CLAHE para mejorar contraste en texto claro/oscuro
+            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+            enhanced = clahe.apply(gray)
+
+            # Escalar x3 para mejor precisión OCR
+            resized = cv2.resize(enhanced, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+
+            # Probar ambas polaridades (texto oscuro y texto claro/blanco)
+            for modo in [cv2.THRESH_BINARY + cv2.THRESH_OTSU,
+                         cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU]:
+                _, thresh = cv2.threshold(resized, 0, 255, modo)
+                lectura = pytesseract.image_to_string(thresh, config='--oem 3 --psm 7')
+                lectura_norm = lectura.replace(',', '.')
+                numeros = re.findall(r'\d+\.\d+|\d+', lectura_norm)
+                if numeros:
+                    saldo = float(max(numeros, key=lambda x: float(x)))
+                    return saldo
+
             return None
         except Exception as e:
             print(f"⚠️ No se pudo leer saldo: {e}")

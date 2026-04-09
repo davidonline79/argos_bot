@@ -1,32 +1,16 @@
-"""Lógica de vetos en cascada para señales de trading."""
+"""Vetos genéricos de plataforma independientes de la estrategia: S/R e IA."""
 
 
 class VetoEngine:
-    """Valida señales aplicando vetos en cascada: tendencia → S/R → IA."""
+    """Aplica vetos genéricos (S/R, IA) que son válidos para cualquier estrategia.
 
-    def __init__(self, filtro, sr_detector, validador_ia, sr_proximidad=0.0005):
-        self.filtro = filtro
+    El veto de tendencia es responsabilidad de cada estrategia (EstrategiaBase.validar_senal).
+    """
+
+    def __init__(self, sr_detector, validador_ia, sr_proximidad=0.0005):
         self.sr_detector = sr_detector
         self.validador_ia = validador_ia
         self.sr_proximidad = sr_proximidad
-
-    def veto_tendencia(self, senal, ticks):
-        """Rechaza señal si va en contra de la tendencia.
-
-        Returns:
-            bool: True si debe vetarse
-        """
-        if not ticks or len(ticks) < 100:
-            return False
-
-        direccion = self.filtro.detectar_direccion_tendencia(list(ticks))
-
-        if direccion == "ALCISTA" and senal == "CALL":
-            return False
-        if direccion == "BAJISTA" and senal == "PUT":
-            return False
-
-        return True
 
     def veto_sr(self, senal, ticks):
         """Rechaza señal si el precio está cerca de una zona S/R crítica.
@@ -59,15 +43,11 @@ class VetoEngine:
         return self.validador_ia.veto(list(ticks), senal)
 
     def validar_cascada(self, senal, ticks):
-        """Aplica todos los vetos en cascada.
+        """Aplica vetos genéricos en cascada: S/R → IA.
 
         Returns:
             tuple: (aprobada: bool, motivo: str, prob_ia: float)
         """
-        if self.veto_tendencia(senal, ticks):
-            direccion = self.filtro.detectar_direccion_tendencia(list(ticks))
-            return False, f"TENDENCIA ({senal} vs {direccion})", 0.0
-
         if self.veto_sr(senal, ticks):
             return False, "S/R (proximidad zona crítica)", 0.0
 

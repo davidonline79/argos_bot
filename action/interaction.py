@@ -8,19 +8,27 @@ class CyborgHand:
         # Ahora usa directamente las coordenadas de la zona segura del config
         self.tl = cfg.ZONA_SEGURA_TL
         self.br = cfg.ZONA_SEGURA_BR
+        # Reduce el retardo global entre llamadas de pyautogui.
+        pyautogui.PAUSE = 0.01
 
     def _latencia_cognitiva(self):
-        retraso = random.gauss(0.32, 0.06)
-        time.sleep(max(0.20, min(retraso, 0.45)))
+        retraso = random.gauss(0.14, 0.03)
+        time.sleep(max(0.08, min(retraso, 0.22)))
+
+    @staticmethod
+    def _duracion_con_variacion(base, variacion=0.05):
+        """Aplica variación aleatoria de velocidad ±5% por movimiento."""
+        factor = random.uniform(1.0 - variacion, 1.0 + variacion)
+        return max(0.01, base * factor)
 
     def _disparo_humanizado_combo(self, modificador, tecla):
         self._latencia_cognitiva()
         pyautogui.keyDown(modificador)
-        time.sleep(random.uniform(0.20, 0.30))
+        time.sleep(random.uniform(0.06, 0.12))
         pyautogui.keyDown(tecla)
-        time.sleep(random.uniform(0.25, 0.40))
+        time.sleep(random.uniform(0.08, 0.15))
         pyautogui.keyUp(tecla)
-        time.sleep(random.uniform(0.20, 0.30))
+        time.sleep(random.uniform(0.05, 0.10))
         pyautogui.keyUp(modificador)
 
     def ejecutar_disparo(self, senal):
@@ -40,8 +48,9 @@ class CyborgHand:
         target_x = max(0, min(target_x, screen_w - 1))
         target_y = max(0, min(target_y, screen_h - 1))
 
-        duracion_viaje = random.uniform(0.4, 0.8)
+        duracion_base = random.uniform(0.144, 0.336)
+        duracion_viaje = self._duracion_con_variacion(duracion_base, variacion=0.05)
         pyautogui.moveTo(target_x, target_y, duration=duracion_viaje, tween=pyautogui.easeOutQuad)
         
-        time.sleep(random.uniform(0.20, 0.35))
+        time.sleep(random.uniform(0.04, 0.09))
         pyautogui.click()

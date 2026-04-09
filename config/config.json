@@ -1,5 +1,11 @@
 {
     "TELEGRAM_TOKEN": "",
     "TELEGRAM_CHAT_ID": 719364198,
-    "PAYOUT": 92
+    "PAYOUT": 92,
+    "ZONA_SALDO": {
+        "top": 18,
+        "left": 1559,
+        "width": 78,
+        "height": 23
+    }
 }

@@ -19,6 +19,12 @@ class TecladoNumerico:
         """
         self.config = config_teclado or self._get_config_default()
         self.sct = mss.mss()
+
+    @staticmethod
+    def _duracion_con_variacion(base, variacion=0.05):
+        """Aplica variación aleatoria de velocidad ±5% por movimiento."""
+        factor = random.uniform(1.0 - variacion, 1.0 + variacion)
+        return max(0.005, base * factor)
         
     def _get_config_default(self):
         """Carga configuración desde config.py si existe."""
@@ -82,6 +88,42 @@ class TecladoNumerico:
             # Si OCR falla completamente, asumir que está abierto
             return True
     
+    def leer_importe_actual(self):
+        """Lee el importe actual mostrado en pantalla usando OCR en zona_importe.
+
+        Returns:
+            float o None si no se pudo leer.
+        """
+        import re
+        import cv2
+        import numpy as np
+        import pytesseract
+
+        try:
+            zona = None
+            if self.config and 'zona_importe' in self.config:
+                zona = self.config['zona_importe']
+            if not zona or not all(zona.get(k, 0) for k in ['width', 'height']):
+                return None
+
+            img = np.array(self.sct.grab(zona))
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+            enhanced = clahe.apply(gray)
+            resized = cv2.resize(enhanced, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+
+            for modo in [cv2.THRESH_BINARY + cv2.THRESH_OTSU,
+                         cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU]:
+                _, thresh = cv2.threshold(resized, 0, 255, modo)
+                lectura = pytesseract.image_to_string(thresh, config='--oem 3 --psm 7')
+                lectura_norm = lectura.replace(',', '.')
+                numeros = re.findall(r'\d+\.\d+|\d+', lectura_norm)
+                if numeros:
+                    return float(max(numeros, key=lambda x: float(x)))
+            return None
+        except Exception:
+            return None
+
     def mover_raton_humanizado(self, x_destino, y_destino, duracion=0.3):
         """Mueve el ratón de forma gradual y humana mediante una curva bezier.
         
@@ -111,7 +153,9 @@ class TecladoNumerico:
                 x += random.uniform(-2, 2)
                 y += random.uniform(-2, 2)
             
-            pyautogui.moveTo(int(x), int(y), duration=duracion / pasos)
+            tramo_base = duracion / pasos
+            tramo = self._duracion_con_variacion(tramo_base, variacion=0.05)
+            pyautogui.moveTo(int(x), int(y), duration=tramo)
             time.sleep(random.uniform(0.008, 0.025))
         
         # Llegar exactamente al destino final
@@ -175,12 +219,7 @@ class TecladoNumerico:
         Returns:
             bool: True si escribió correctamente
         """
-        saldo_str = str(float(saldo_nuevo))
-        
-        # Asegurarse que tiene máx 2 decimales
-        if '.' in saldo_str:
-            partes = saldo_str.split('.')
-            saldo_str = f"{partes[0]}.{partes[1][:2]}"
+        saldo_str = f"{float(saldo_nuevo):.2f}".rstrip('0').rstrip('.')
         
         print(f"\n📝 Escribiendo saldo: ${saldo_str}")
         print("  Escribiendo dígitos...")
@@ -225,7 +264,8 @@ class TecladoNumerico:
         Returns:
             bool: True si el proceso completo fue exitoso
         """
-        print(f"\n🔄 Iniciando cambio de saldo a ${saldo_nuevo}...")
+        saldo_txt = f"{float(saldo_nuevo):.2f}".rstrip('0').rstrip('.')
+        print(f"\n🔄 Iniciando cambio de saldo a ${saldo_txt}...")
         
         # 1. Obtener coordenadas de la zona de importe
         zona_importe = None

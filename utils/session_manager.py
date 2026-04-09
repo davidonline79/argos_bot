@@ -6,19 +6,28 @@ from config import config as cfg
 class SessionManager:
     """Controla el estado de la sesión de trading."""
 
-    def __init__(self, teclado):
+    def __init__(self, teclado, ojo_visual=None):
         self.teclado = teclado
+        self.ojo_visual = ojo_visual
 
     # ------------------------------------------------------------------ #
     # Saldo inicial                                                        #
     # ------------------------------------------------------------------ #
 
     def pedir_saldo(self):
-        """Solicita el saldo inicial al usuario.
+        """Obtiene el saldo inicial.
+
+        Prioriza lectura automática por OCR. Si falla, usa entrada manual.
 
         Returns:
             float o None si inválido
         """
+        saldo = self._leer_saldo_inicial_ocr()
+        if saldo is not None:
+            print(f"✅ Saldo inicial detectado automáticamente: ${saldo:.2f}")
+            return saldo
+
+        print("⚠️ No se pudo leer saldo inicial por OCR. Fallback manual.")
         try:
             saldo = float(input("👉 Introduce Saldo Inicial: "))
         except (TypeError, ValueError):
@@ -30,6 +39,22 @@ class SessionManager:
             return None
 
         return saldo
+
+    def _leer_saldo_inicial_ocr(self, intentos=8):
+        """Intenta leer el saldo inicial desde pantalla con OCR."""
+        if self.ojo_visual is None:
+            return None
+
+        import time
+
+        for intento in range(1, intentos + 1):
+            saldo = self.ojo_visual.obtener_saldo_pantalla()
+            if saldo is not None and saldo > 0:
+                return float(saldo)
+            if intento < intentos:
+                time.sleep(0.35)
+
+        return None
 
     # ------------------------------------------------------------------ #
     # Cambio de saldo                                                      #
@@ -115,6 +140,11 @@ class SessionManager:
             perdida_pct = ((saldo_inicial - gestor.caja_actual) / saldo_inicial) * 100
             if perdida_pct >= cfg.STOP_LOSS_SESION_PCT:
                 print(f"🛑 Stop-loss de sesión alcanzado ({perdida_pct:.2f}%).")
+                return True
+
+            ganancia_pct = ((gestor.caja_actual - saldo_inicial) / saldo_inicial) * 100
+            if ganancia_pct >= cfg.TAKE_PROFIT_SESION_PCT:
+                print(f"🛑 Take-profit de sesión alcanzado ({ganancia_pct:.2f}%).")
                 return True
 
         return False

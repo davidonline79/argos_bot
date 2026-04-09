@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Script interactivo para capturar las coordenadas del teclado numérico.
 
+Flujo simplificado:
+  1. Zona de importe (para hacer click y abrir calculadora)
+  2. Palabra "Calculadora" (para verificación OCR)
+  3. Todos los botones (0-9, punto, borrar, aceptar)
+
 Uso:
   python tools/configurar_teclado.py
-  
-Instrucciones:
-  1. Se abrirá un menú para seleccionar qué botón configurar
-  2. Haz clic en la pantalla y el script capturará las coordenadas
-  3. Guarda en config/teclado_config.py
 """
 
 import sys
@@ -17,20 +17,21 @@ from pynput import mouse
 
 class ConfiguradorTeclado:
     def __init__(self):
+        self.zona_importe = None
+        self.zona_calculadora = None
         self.coordenadas = {
             "0": None, "1": None, "2": None, "3": None, "4": None,
             "5": None, "6": None, "7": None, "8": None, "9": None,
             "punto": None, "borrar": None, "aceptar": None
         }
-        self.zona_deteccion = None
-        self.zona_saldo = None
         self.esperando_click = False
         self.ultima_coordenada = None
     
-    def capturar_click(self):
+    def capturar_click(self, instruccion=""):
         """Captura el siguiente click del usuario."""
-        print("\n📍 Haz clic en la esquina SUPERIOR IZQUIERDA del botón...")
-        print("   (El script capturará automáticamente)")
+        if instruccion:
+            print(f"\n📍 {instruccion}")
+        print("   (Haz clic en la pantalla - el script capturará automáticamente)")
         
         self.esperando_click = True
         
@@ -38,36 +39,89 @@ class ConfiguradorTeclado:
             if pressed and self.esperando_click:
                 self.ultima_coordenada = (x, y)
                 self.esperando_click = False
-                print(f"✅ Capturado: ({x}, {y})")
+                print(f"   ✅ Capturado: ({x}, {y})")
                 return False  # Deja de escuchar
         
-        # Escuchar clicks (máx 10 segundos)
+        # Escuchar clicks (máx 15 segundos)
         with mouse.Listener(on_click=on_click) as listener:
-            listener.join(timeout=10)
+            listener.join(timeout=15)
         
         if self.esperando_click:
-            print("⏰ Timeout - no se capturó click")
+            print(f"   ⏰ Timeout - no se capturó click")
             return None
         
         return self.ultima_coordenada
     
-    def capturar_boton(self, nombre_boton):
-        """Captura las coordenadas de un botón."""
+    def calibrar_zona_importe(self):
+        """Captura la zona donde está el importe/saldo."""
         print(f"\n{'='*60}")
-        print(f"CONFIGURANDO BOTÓN: {nombre_boton.upper()}")
+        print("PASO 1: ZONA DE IMPORTE")
         print(f"{'='*60}")
+        print("Esta es la zona donde haremos click para abrir la calculadora")
+        print("(donde está mostrado el saldo, ej: '$4.67')\n")
         
-        # Capturar esquina superior izquierda
-        tl = self.capturar_click()
+        tl = self.capturar_click("Haz clic en la ESQUINA SUPERIOR IZQUIERDA del área")
         if not tl:
-            print("❌ No se pudo capturar esquina superior")
+            print("❌ No se pudo capturar")
             return False
         
-        # Capturar esquina inferior derecha
-        print("\n📍 Ahora haz clic en la esquina INFERIOR DERECHA del botón...")
-        br = self.capturar_click()
+        br = self.capturar_click("Ahora haz clic en la ESQUINA INFERIOR DERECHA")
         if not br:
-            print("❌ No se pudo capturar esquina inferior")
+            print("❌ No se pudo capturar")
+            return False
+        
+        self.zona_importe = {
+            "top": tl[1],
+            "left": tl[0],
+            "width": br[0] - tl[0],
+            "height": br[1] - tl[1]
+        }
+        
+        print(f"\n✅ Zona de importe capturada:")
+        print(f"   Top: {tl[1]}, Left: {tl[0]}")
+        print(f"   Ancho: {br[0] - tl[0]}, Alto: {br[1] - tl[1]}")
+        
+        return True
+    
+    def calibrar_zona_calculadora(self):
+        """Captura la zona donde aparece la palabra 'Calculadora'."""
+        print(f"\n{'='*60}")
+        print("PASO 2: PALABRA 'CALCULADORA'")
+        print(f"{'='*60}")
+        print("Esta es la zona donde aparece el título 'Calculadora'")
+        print("(para verificar con OCR que la calculadora se abrió)\n")
+        
+        tl = self.capturar_click("Haz clic en la ESQUINA SUPERIOR IZQUIERDA de 'Calculadora'")
+        if not tl:
+            print("❌ No se pudo capturar")
+            return False
+        
+        br = self.capturar_click("Ahora haz clic en la ESQUINA INFERIOR DERECHA de 'Calculadora'")
+        if not br:
+            print("❌ No se pudo capturar")
+            return False
+        
+        self.zona_calculadora = {
+            "top": tl[1],
+            "left": tl[0],
+            "width": br[0] - tl[0],
+            "height": br[1] - tl[1]
+        }
+        
+        print(f"\n✅ Zona de 'Calculadora' capturada:")
+        print(f"   Top: {tl[1]}, Left: {tl[0]}")
+        print(f"   Ancho: {br[0] - tl[0]}, Alto: {br[1] - tl[1]}")
+        
+        return True
+    
+    def calibrar_boton(self, nombre_boton):
+        """Captura las coordenadas de un botón."""
+        tl = self.capturar_click(f"Haz clic en ESQUINA SUPERIOR IZQUIERDA del botón '{nombre_boton}'")
+        if not tl:
+            return False
+        
+        br = self.capturar_click(f"Ahora haz clic en ESQUINA INFERIOR DERECHA del botón '{nombre_boton}'")
+        if not br:
             return False
         
         # Calcular ancho y alto
@@ -81,68 +135,25 @@ class ConfiguradorTeclado:
             "height": height
         }
         
-        print(f"\n✅ Botón '{nombre_boton}' configurado:")
-        print(f"   Top: {tl[1]}, Left: {tl[0]}")
-        print(f"   Width: {width}, Height: {height}")
+        print(f"   ✅ Botón '{nombre_boton}' OK")
         
         return True
     
-    def capturar_zona_deteccion(self):
-        """Captura la zona donde aparece el texto del teclado para verificación."""
+    def calibrar_botones(self):
+        """Calibra todos los botones."""
         print(f"\n{'='*60}")
-        print(f"ZONA DE DETECCIÓN (para verificar teclado abierto)")
+        print("PASO 3: BOTONES")
         print(f"{'='*60}")
-        print("Haz clic en la esquina superior izquierda de la zona donde")
-        print("aparece el texto del teclado (ej: 'Ingrese nuevo saldo')...")
+        print("Ahora calibraremos los botones uno por uno\n")
         
-        tl = self.capturar_click()
-        if not tl:
-            return False
+        botones = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "punto", "borrar", "aceptar"]
         
-        print("Ahora haz clic en la esquina inferior derecha...")
-        br = self.capturar_click()
-        if not br:
-            return False
-        
-        self.zona_deteccion = {
-            "top": tl[1],
-            "left": tl[0],
-            "width": br[0] - tl[0],
-            "height": br[1] - tl[1]
-        }
-        
-        print(f"\n✅ Zona de detección configurada:")
-        print(f"   Top: {tl[1]}, Left: {tl[0]}")
-        print(f"   Width: {br[0] - tl[0]}, Height: {br[1] - tl[1]}")
-        
-        return True
-    
-    def capturar_zona_saldo(self):
-        """Captura la zona donde está el displayed saldo actual."""
-        print(f"\n{'='*60}")
-        print(f"ZONA DE SALDO (para detectar saldo actual)")
-        print(f"{'='*60}")
-        print("Haz clic en la esquina superior izquierda donde está el saldo...")
-        
-        tl = self.capturar_click()
-        if not tl:
-            return False
-        
-        print("Ahora haz clic en la esquina inferior derecha...")
-        br = self.capturar_click()
-        if not br:
-            return False
-        
-        self.zona_saldo = {
-            "top": tl[1],
-            "left": tl[0],
-            "width": br[0] - tl[0],
-            "height": br[1] - tl[1]
-        }
-        
-        print(f"\n✅ Zona de saldo configurada:")
-        print(f"   Top: {tl[1]}, Left: {tl[0]}")
-        print(f"   Width: {br[0] - tl[0]}, Height: {br[1] - tl[1]}")
+        contador = 0
+        for i, boton in enumerate(botones, 1):
+            contador += 1
+            print(f"\n[{i}/{len(botones)}] Botón: {boton.upper()}")
+            if not self.calibrar_boton(boton):
+                print(f"⚠️ Error al calibrar '{boton}' - saltando")
         
         return True
     
@@ -150,17 +161,18 @@ class ConfiguradorTeclado:
         """Guarda la configuración en teclado_config.py."""
         config = {
             "TECLADO_NUMERICO": {
-                "detectar_zona": self.zona_deteccion or {"top": 0, "left": 0, "width": 0, "height": 0},
+                "detectar_zona": self.zona_calculadora or {"top": 0, "left": 0, "width": 0, "height": 0},
+                "zona_importe": self.zona_importe or {"top": 0, "left": 0, "width": 0, "height": 0},
                 "botones": self.coordenadas,
                 "verificacion_ocr": {
-                    "zona_deteccion": self.zona_deteccion or {"top": 0, "left": 0, "width": 0, "height": 0},
-                    "texto_esperar": ["Ingrese", "numerico", "saldo", "nuevo"]
+                    "zona_deteccion": self.zona_calculadora or {"top": 0, "left": 0, "width": 0, "height": 0},
+                    "texto_esperar": ["Calculadora"]
                 }
             }
         }
         
         # Generar código Python
-        codigo = "# Configuración del teclado numérico (generado automáticamente)\n\n"
+        codigo = "# Configuración del teclado numérico (generada automáticamente)\n\n"
         codigo += "TECLADO_NUMERICO = " + json.dumps(config["TECLADO_NUMERICO"], indent=4) + "\n"
         
         try:
@@ -172,78 +184,86 @@ class ConfiguradorTeclado:
             print(f"\n❌ Error al guardar: {e}")
             return False
     
-    def menu_principal(self):
-        """Menú principal del configurador."""
-        while True:
-            print(f"\n{'='*60}")
-            print("CONFIGURADOR DE TECLADO NUMÉRICO")
-            print(f"{'='*60}")
-            print("\n¿Qué deseas hacer?")
-            print("1. Configurar botones del teclado (0-9, punto, borrar, aceptar)")
-            print("2. Configurar zona de detección (para verificar OCR)")
-            print("3. Configurar zona de saldo (para detectar saldo actual)")
-            print("4. Mostrar configuración actual")
-            print("5. Guardar y salir")
-            print("0. Salir sin guardar")
-            
-            opcion = input("\n👉 Opción: ").strip()
-            
-            if opcion == "1":
-                self.configurar_botones()
-            elif opcion == "2":
-                self.capturar_zona_deteccion()
-            elif opcion == "3":
-                self.capturar_zona_saldo()
-            elif opcion == "4":
-                self.mostrar_configuracion()
-            elif opcion == "5":
-                if self.guardar_configuracion():
-                    print("\n👋 ¡Configuración guardada! Adiós.")
-                    break
-            elif opcion == "0":
-                print("\n👋 Saliendo sin guardar...")
-                break
-            else:
-                print("❌ Opción inválida")
-    
-    def configurar_botones(self):
-        """Menú para configurar botones."""
-        botones = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "punto", "borrar", "aceptar"]
+    def mostrar_resumen(self):
+        """Muestra un resumen de la calibración."""
+        print(f"\n{'='*60}")
+        print("RESUMEN DE CONFIGURACIÓN")
+        print(f"{'='*60}\n")
         
-        for i, boton in enumerate(botones, 1):
-            print(f"\n{i}. {boton.upper()}")
-            if not self.capturar_boton(boton):
-                print("⚠️ Saltando...")
+        print("✅ ZONA DE IMPORTE:")
+        if self.zona_importe:
+            print(f"   {self.zona_importe}")
+        else:
+            print("   ❌ NO configurada")
+        
+        print("\n✅ ZONA DE CALCULADORA:")
+        if self.zona_calculadora:
+            print(f"   {self.zona_calculadora}")
+        else:
+            print("   ❌ NO configurada")
+        
+        botones_ok = sum(1 for v in self.coordenadas.values() if v is not None)
+        print(f"\n✅ BOTONES: {botones_ok}/13 configurados")
+        if botones_ok > 0:
+            for nombre, coords in self.coordenadas.items():
+                if coords:
+                    print(f"   ✓ {nombre}")
+        
+        return botones_ok == 13 and self.zona_importe and self.zona_calculadora
     
-    def mostrar_configuracion(self):
-        """Muestra la configuración actual."""
+    def ejecutar(self):
+        """Ejecuta el flujo completo de calibración."""
         print("\n" + "="*60)
-        print("CONFIGURACIÓN ACTUAL")
+        print("🎯 CALIBRADOR DE TECLADO NUMÉRICO")
         print("="*60)
+        print("\nSe te pedirá que hagas clicks en 3 zonas:")
+        print("  1. Zona de importe (para abrir calculadora)")
+        print("  2. Palabra 'Calculadora' (para verificación OCR)")
+        print("  3. Botones (1-9, 0, punto, borrar, aceptar)")
         
-        configurados = sum(1 for v in self.coordenadas.values() if v is not None)
-        print(f"\n📊 Botones configurados: {configurados}/13")
+        input("\n👉 Presiona ENTER para comenzar la calibración...")
         
-        for nombre, coords in self.coordenadas.items():
-            if coords:
-                print(f"  ✅ {nombre}: {coords}")
-            else:
-                print(f"  ❌ {nombre}: NO CONFIGURADO")
+        # Paso 1: Zona de importe
+        if not self.calibrar_zona_importe():
+            print("\n❌ Abortado por error en zona de importe")
+            return False
         
-        print(f"\n📊 Zona de detección: {'✅' if self.zona_deteccion else '❌'}")
-        print(f"📊 Zona de saldo: {'✅' if self.zona_saldo else '❌'}")
+        # Paso 2: Zona de calculadora
+        if not self.calibrar_zona_calculadora():
+            print("\n❌ Abortado por error en zona de calculadora")
+            return False
+        
+        # Paso 3: Botones
+        if not self.calibrar_botones():
+            print("\n❌ Abortado por error en botones")
+            return False
+        
+        # Resumen
+        self.mostrar_resumen()
+        
+        # Guardar
+        print(f"\n{'='*60}")
+        confirmar = input("¿Guardar configuración? (S/N): ").upper().strip()
+        
+        if confirmar == 'S':
+            return self.guardar_configuracion()
+        else:
+            print("\n❌ Configuración NO guardada")
+            return False
 
 
 if __name__ == "__main__":
-    print("\n🎯 Bienvenido al Configurador de Teclado Numérico")
-    print("Este script te ayudará a proporcionar las coordenadas")
-    print("de los botones del teclado numérico virtual.\n")
-    
-    input("Presiona ENTER para continuar...")
-    
-    configurador = ConfiguradorTeclado()
     try:
-        configurador.menu_principal()
+        calibrador = ConfiguradorTeclado()
+        success = calibrador.ejecutar()
+        
+        if success:
+            print("\n✅ ¡Calibración completada y guardada!")
+            print("Próximo paso: python main.py")
+            sys.exit(0)
+        else:
+            print("\n❌ Calibración cancelada")
+            sys.exit(1)
     except KeyboardInterrupt:
         print("\n\n⚠️ Cancelado por el usuario")
         sys.exit(1)

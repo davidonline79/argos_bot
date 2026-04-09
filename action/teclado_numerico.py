@@ -183,7 +183,7 @@ class TecladoNumerico:
     
     def cambiar_saldo(self, saldo_nuevo):
         """Flujo completo para cambiar el saldo:
-        1. Hacer click en zona de saldo
+        1. Hacer click en zona de importe
         2. Verificar que teclado está abierto
         3. Escribir nuevo saldo
         4. Cerrar teclado (aceptar)
@@ -196,18 +196,28 @@ class TecladoNumerico:
         """
         print(f"\n🔄 Iniciando cambio de saldo a ${saldo_nuevo}...")
         
-        # 1. Click en zona de saldo
-        if not hasattr(cfg, 'ZONA_SALDO'):
-            print("❌ ZONA_SALDO no configurada")
+        # 1. Obtener coordenadas de la zona de importe
+        zona_importe = None
+        
+        # Prioridad 1: Usar zona_importe de la configuración del teclado
+        if self.config and 'zona_importe' in self.config and self.config['zona_importe']:
+            zona_importe = self.config['zona_importe']
+        
+        # Prioridad 2: Usar ZONA_SALDO de config.py
+        elif hasattr(cfg, 'ZONA_SALDO') and cfg.ZONA_SALDO:
+            zona_importe = cfg.ZONA_SALDO
+        
+        # Si aun no hay zona
+        if not zona_importe or not all(zona_importe.values()):
+            print("❌ Zona de importe no configurada")
+            print("   Ejecuta: python tools/configurar_teclado.py")
             return False
         
-        zona_saldo = cfg.ZONA_SALDO
-        
         # Click aleatorio dentro de la zona
-        x = random.randint(zona_saldo['left'], zona_saldo['left'] + zona_saldo['width'])
-        y = random.randint(zona_saldo['top'], zona_saldo['top'] + zona_saldo['height'])
+        x = random.randint(zona_importe['left'], zona_importe['left'] + zona_importe['width'])
+        y = random.randint(zona_importe['top'], zona_importe['top'] + zona_importe['height'])
         
-        print(f"  1️⃣ Click en zona de saldo @ ({x}, {y})")
+        print(f"  1️⃣ Click en zona de importe @ ({x}, {y})")
         pyautogui.click(x, y)
         time.sleep(1)  # Esperar a que se abra el teclado
         

@@ -56,8 +56,12 @@ class ArgosBunker:
                 pass
             time.sleep(self.CAPTURA_SLEEP_S)
 
-    def _capturar_y_analizar(self, ticks_filtro):
-        """Captura continua sin parar + análisis inmediato de fase."""
+    def _capturar_y_analizar(self, ticks_filtro, stake_inicial=None):
+        """Captura continua sin parar + análisis inmediato de fase.
+        
+        Si stake_inicial se proporciona, lo muestra mientras se prepara (para primer disparo).
+        """
+        contador_render = 0
         while True:
             p = self.ojo_radar.get_price()
             if p is not None:
@@ -69,16 +73,27 @@ class ArgosBunker:
             else:
                 fase = "ANALIZANDO"
 
-            self.ui.render(
-                fase,
-                len(ticks_filtro),
-                self.gestor if hasattr(self, 'gestor') else None,
-                self.saldo_inicial,
-                self.inicio_sesion,
-                self.historial_vueltas,
-            )
+            # Mostrar UI cada N iteraciones para no saturar pantalla
+            contador_render += 1
+            if contador_render >= 10:  # Cada ~0.1s
+                contador_render = 0
+                
+                # Si es primer disparo, mostrar Masaniello en preparación
+                if stake_inicial is not None and self.primer_disparo:
+                    print(f"\r💰 MASANIELLO EN PREP: ${stake_inicial:.2f} | {fase} | Ticks: {len(ticks_filtro)}", end="", flush=True)
+                
+                self.ui.render(
+                    fase,
+                    len(ticks_filtro),
+                    self.gestor if hasattr(self, 'gestor') else None,
+                    self.saldo_inicial,
+                    self.inicio_sesion,
+                    self.historial_vueltas,
+                )
 
             if fase in ["TENDENCIA", "ESTABLE"]:
+                if stake_inicial is not None and self.primer_disparo:
+                    print()  # Nueva línea después del carriage return
                 return fase, ticks_filtro
 
             if fase == "LATERAL":
@@ -179,9 +194,10 @@ class ArgosBunker:
         while True:
             self.registro_vuelta_actual = RegistroVuelta(num_vuelta)
             
-            fase, ticks_filtro = self._capturar_y_analizar(ticks_filtro)
-
+            # Calcular stake primero (para primer disparo, mostrarlo mientras se prepara)
             stake = self.gestor.calcular_stake()
+            
+            # Si stake es string, vuelta terminó - saltar a reset
             if isinstance(stake, str):
                 ganancia = self.gestor.caja_actual - self.saldo_inicial
                 icono = "✅" if "EXITOSA" in stake else "❌"
@@ -190,6 +206,9 @@ class ArgosBunker:
                 self.gestor.reset_vuelta(stake)
                 num_vuelta += 1
                 continue
+            
+            # Para primera vuelta, mostrar Masaniello en preparación
+            fase, ticks_filtro = self._capturar_y_analizar(ticks_filtro, stake_inicial=stake if self.primer_disparo else None)
 
             profit_usd = self.gestor.caja_actual - self.saldo_inicial
             pw = ((profit_usd + (stake * self.gestor.payout_rate)) / self.saldo_inicial) * 100
@@ -206,7 +225,12 @@ class ArgosBunker:
                 input()
                 continue
             
-            print(f"\n💰 MASANIELLO: ${stake:.2f} | {fase} | Ticks: {len(ticks_filtro)}")
+            # Para vueltas que no sean la primera, mostrar Masaniello aquí
+            if not self.primer_disparo:
+                print(f"\n💰 MASANIELLO: ${stake:.2f} | {fase} | Ticks: {len(ticks_filtro)}")
+            else:
+                # Primer disparo ya mostró el Masaniello durante preparación
+                print(f"✅ MASANIELLO LISTO: ${stake:.2f} | {fase}")
             
             # PRIMER DISPARO
             if self.primer_disparo:

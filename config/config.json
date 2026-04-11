@@ -7,5 +7,448 @@
         "left": 1559,
         "width": 78,
         "height": 23
-    }
+    },
+    "COORD_ABRIR_LISTA_PARES": [
+        182,
+        97
+    ],
+    "COORD_CERRAR_LISTA_PARES": [
+        863,
+        452
+    ],
+    "ZONA_CERRAR_LISTA_PARES": {
+        "top": 201,
+        "left": 722,
+        "width": 283,
+        "height": 502
+    },
+    "ZONA_BUSCAR_PAR_LISTA": {
+        "top": 159,
+        "left": 327,
+        "width": 298,
+        "height": 23
+    },
+    "ZONA_ABRIR_SELECTOR_TIEMPO": {
+        "top": 92,
+        "left": 1686,
+        "width": 91,
+        "height": 29
+    },
+    "ZONA_TIEMPO_ACTUAL": {
+        "top": 94,
+        "left": 1685,
+        "width": 91,
+        "height": 29
+    },
+    "TIEMPOS_RECUADROS": [
+        {
+            "label": "S3",
+            "zona_click": {
+                "top": 203,
+                "left": 1486,
+                "width": 33,
+                "height": 21
+            }
+        },
+        {
+            "label": "S15",
+            "zona_click": {
+                "top": 204,
+                "left": 1542,
+                "width": 35,
+                "height": 20
+            }
+        },
+        {
+            "label": "S30",
+            "zona_click": {
+                "top": 203,
+                "left": 1596,
+                "width": 36,
+                "height": 19
+            }
+        },
+        {
+            "label": "M1",
+            "zona_click": {
+                "top": 241,
+                "left": 1484,
+                "width": 38,
+                "height": 21
+            }
+        },
+        {
+            "label": "M3",
+            "zona_click": {
+                "top": 241,
+                "left": 1541,
+                "width": 37,
+                "height": 21
+            }
+        },
+        {
+            "label": "M5",
+            "zona_click": {
+                "top": 245,
+                "left": 1593,
+                "width": 44,
+                "height": 15
+            }
+        },
+        {
+            "label": "M30",
+            "zona_click": {
+                "top": 276,
+                "left": 1486,
+                "width": 34,
+                "height": 21
+            }
+        },
+        {
+            "label": "H1",
+            "zona_click": {
+                "top": 278,
+                "left": 1540,
+                "width": 37,
+                "height": 19
+            }
+        },
+        {
+            "label": "H4",
+            "zona_click": {
+                "top": 277,
+                "left": 1598,
+                "width": 34,
+                "height": 17
+            }
+        }
+    ],
+    "ZONA_CERRAR_SELECTOR_TIEMPO": {
+        "top": 358,
+        "left": 1240,
+        "width": 218,
+        "height": 233
+    },
+    "PARES_LISTA": [
+        {
+            "coord": [
+                499,
+                242
+            ],
+            "zona_click": {
+                "top": 232,
+                "left": 353,
+                "width": 292,
+                "height": 20
+            },
+            "zona_ocr": {
+                "top": 233,
+                "left": 388,
+                "width": 109,
+                "height": 18
+            },
+            "zona_ocr_pago": {
+                "top": 233,
+                "left": 597,
+                "width": 50,
+                "height": 22
+            }
+        },
+        {
+            "coord": [
+                498,
+                273
+            ],
+            "zona_click": {
+                "top": 263,
+                "left": 352,
+                "width": 292,
+                "height": 20
+            },
+            "zona_ocr": {
+                "top": 262,
+                "left": 391,
+                "width": 106,
+                "height": 20
+            },
+            "zona_ocr_pago": {
+                "top": 262,
+                "left": 593,
+                "width": 53,
+                "height": 22
+            }
+        },
+        {
+            "coord": [
+                497,
+                301
+            ],
+            "zona_click": {
+                "top": 292,
+                "left": 349,
+                "width": 296,
+                "height": 19
+            },
+            "zona_ocr": {
+                "top": 295,
+                "left": 391,
+                "width": 105,
+                "height": 19
+            },
+            "zona_ocr_pago": {
+                "top": 297,
+                "left": 597,
+                "width": 50,
+                "height": 16
+            }
+        },
+        {
+            "coord": [
+                497,
+                334
+            ],
+            "zona_click": {
+                "top": 323,
+                "left": 352,
+                "width": 291,
+                "height": 23
+            },
+            "zona_ocr": {
+                "top": 323,
+                "left": 388,
+                "width": 111,
+                "height": 24
+            },
+            "zona_ocr_pago": {
+                "top": 322,
+                "left": 593,
+                "width": 56,
+                "height": 25
+            }
+        },
+        {
+            "coord": [
+                500,
+                364
+            ],
+            "zona_click": {
+                "top": 353,
+                "left": 349,
+                "width": 302,
+                "height": 22
+            },
+            "zona_ocr": {
+                "top": 357,
+                "left": 388,
+                "width": 109,
+                "height": 22
+            },
+            "zona_ocr_pago": {
+                "top": 355,
+                "left": 598,
+                "width": 44,
+                "height": 24
+            }
+        },
+        {
+            "coord": [
+                495,
+                397
+            ],
+            "zona_click": {
+                "top": 387,
+                "left": 347,
+                "width": 297,
+                "height": 21
+            },
+            "zona_ocr": {
+                "top": 386,
+                "left": 393,
+                "width": 100,
+                "height": 22
+            },
+            "zona_ocr_pago": {
+                "top": 384,
+                "left": 595,
+                "width": 50,
+                "height": 28
+            }
+        },
+        {
+            "coord": [
+                499,
+                428
+            ],
+            "zona_click": {
+                "top": 417,
+                "left": 350,
+                "width": 298,
+                "height": 22
+            },
+            "zona_ocr": {
+                "top": 419,
+                "left": 391,
+                "width": 103,
+                "height": 22
+            },
+            "zona_ocr_pago": {
+                "top": 416,
+                "left": 594,
+                "width": 52,
+                "height": 23
+            }
+        },
+        {
+            "coord": [
+                500,
+                458
+            ],
+            "zona_click": {
+                "top": 446,
+                "left": 352,
+                "width": 296,
+                "height": 24
+            },
+            "zona_ocr": {
+                "top": 448,
+                "left": 390,
+                "width": 115,
+                "height": 21
+            },
+            "zona_ocr_pago": {
+                "top": 446,
+                "left": 595,
+                "width": 51,
+                "height": 26
+            }
+        },
+        {
+            "coord": [
+                497,
+                489
+            ],
+            "zona_click": {
+                "top": 478,
+                "left": 349,
+                "width": 296,
+                "height": 22
+            },
+            "zona_ocr": {
+                "top": 478,
+                "left": 390,
+                "width": 109,
+                "height": 24
+            },
+            "zona_ocr_pago": {
+                "top": 477,
+                "left": 601,
+                "width": 44,
+                "height": 26
+            }
+        },
+        {
+            "coord": [
+                499,
+                519
+            ],
+            "zona_click": {
+                "top": 508,
+                "left": 351,
+                "width": 296,
+                "height": 23
+            },
+            "zona_ocr": {
+                "top": 509,
+                "left": 390,
+                "width": 117,
+                "height": 23
+            },
+            "zona_ocr_pago": {
+                "top": 508,
+                "left": 595,
+                "width": 53,
+                "height": 24
+            }
+        },
+        {
+            "coord": [
+                496,
+                552
+            ],
+            "zona_click": {
+                "top": 542,
+                "left": 347,
+                "width": 299,
+                "height": 20
+            },
+            "zona_ocr": {
+                "top": 540,
+                "left": 389,
+                "width": 119,
+                "height": 25
+            },
+            "zona_ocr_pago": {
+                "top": 539,
+                "left": 599,
+                "width": 48,
+                "height": 26
+            }
+        },
+        {
+            "coord": [
+                497,
+                583
+            ],
+            "zona_click": {
+                "top": 572,
+                "left": 346,
+                "width": 302,
+                "height": 23
+            },
+            "zona_ocr": {
+                "top": 570,
+                "left": 390,
+                "width": 113,
+                "height": 24
+            },
+            "zona_ocr_pago": {
+                "top": 571,
+                "left": 598,
+                "width": 46,
+                "height": 24
+            }
+        },
+        {
+            "coord": [
+                494,
+                609
+            ],
+            "zona_click": {
+                "top": 604,
+                "left": 348,
+                "width": 293,
+                "height": 11
+            },
+            "zona_ocr": {
+                "top": 601,
+                "left": 392,
+                "width": 111,
+                "height": 23
+            },
+            "zona_ocr_pago": {
+                "top": 602,
+                "left": 599,
+                "width": 45,
+                "height": 23
+            }
+        }
+    ],
+    "COORD_ABRIR_LISTA_PARES_IZQ": [
+        116,
+        84
+    ],
+    "COORD_ABRIR_LISTA_PARES_DCH": [
+        249,
+        111
+    ]
 }

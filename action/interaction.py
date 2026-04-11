@@ -1,5 +1,6 @@
 import time
 import random
+import math
 import pyautogui
 from config import config as cfg # Importación centralizada
 
@@ -31,6 +32,21 @@ class CyborgHand:
         time.sleep(random.uniform(0.05, 0.10))
         pyautogui.keyUp(modificador)
 
+    def _mover_y_click_humanizado(self, x: int, y: int):
+        """Movimiento + clic humanizado reutilizable para todos los clics."""
+        self._latencia_cognitiva()
+
+        # Duración proporcional a distancia para evitar saltos robóticos.
+        actual_x, actual_y = pyautogui.position()
+        distancia = math.hypot(x - actual_x, y - actual_y)
+        base = min(0.45, max(0.12, distancia / 2200.0))
+        duracion = self._duracion_con_variacion(base, variacion=0.08)
+
+        pyautogui.moveTo(x, y, duration=duracion, tween=pyautogui.easeOutQuad)
+        time.sleep(random.uniform(0.03, 0.08))
+        pyautogui.click()
+        time.sleep(random.uniform(0.18, 0.35))
+
     def ejecutar_disparo(self, senal):
         if senal == "CALL":
             self._disparo_humanizado_combo('shift', 'w')
@@ -48,9 +64,214 @@ class CyborgHand:
         target_x = max(0, min(target_x, screen_w - 1))
         target_y = max(0, min(target_y, screen_h - 1))
 
-        duracion_base = random.uniform(0.144, 0.336)
-        duracion_viaje = self._duracion_con_variacion(duracion_base, variacion=0.05)
-        pyautogui.moveTo(target_x, target_y, duration=duracion_viaje, tween=pyautogui.easeOutQuad)
-        
-        time.sleep(random.uniform(0.04, 0.09))
-        pyautogui.click()
+        self._mover_y_click_humanizado(target_x, target_y)
+
+    def abrir_lista_pares(self):
+        """Hace clic en el botón que despliega el selector de pares."""
+        izq = cfg.COORD_ABRIR_LISTA_PARES_IZQ
+        dch = cfg.COORD_ABRIR_LISTA_PARES_DCH
+        x = random.randint(min(izq[0], dch[0]), max(izq[0], dch[0]))
+        y = random.randint(min(izq[1], dch[1]), max(izq[1], dch[1]))
+        self._mover_y_click_humanizado(x, y)
+        time.sleep(random.uniform(0.35, 0.55))
+
+    def _click_aleatorio_en_zona(self, zona) -> bool:
+        """Hace clic aleatorio dentro de una zona rectangular {top,left,width,height}."""
+        if not zona:
+            return False
+        left = int(zona.get('left', 0))
+        top = int(zona.get('top', 0))
+        width = int(zona.get('width', 0))
+        height = int(zona.get('height', 0))
+        if width <= 0 or height <= 0:
+            return False
+
+        x = random.randint(left, left + width - 1)
+        y = random.randint(top, top + height - 1)
+        self._mover_y_click_humanizado(x, y)
+        time.sleep(random.uniform(0.2, 0.4))
+        return True
+
+    def enfocar_busqueda_lista_pares(self) -> bool:
+        """Enfoca el campo de búsqueda del desplegable usando ZONA_BUSCAR_PAR_LISTA."""
+        return self._click_aleatorio_en_zona(cfg.ZONA_BUSCAR_PAR_LISTA)
+
+    def buscar_par_en_lista(self, texto_par: str) -> bool:
+        """Abre la lista, enfoca búsqueda y escribe un par concreto."""
+        if not texto_par:
+            return False
+        self.abrir_lista_pares()
+        if not self.enfocar_busqueda_lista_pares():
+            return False
+        pyautogui.hotkey('ctrl', 'a')
+        pyautogui.press('backspace')
+        pyautogui.typewrite(texto_par, interval=random.uniform(0.03, 0.08))
+        time.sleep(random.uniform(0.25, 0.45))
+        return True
+
+    @staticmethod
+    def _normalizar_tiempo_label(label: str) -> str:
+        return (label or '').replace(' ', '').upper()
+
+    @staticmethod
+    def _lectura_tiempo_valida_para_label(label: str | None, lectura: str | None) -> bool:
+        """Valida OCR del botón de tiempo contra el label seleccionado (S3, M5, H1...)."""
+        if not label or not lectura:
+            return False
+
+        lbl = (label or '').strip().upper()
+        txt = (lectura or '').replace(' ', '').strip()
+        if ':' not in txt:
+            return False
+
+        # Normaliza variantes comunes de OCR (ej: "0O" por "00").
+        txt = txt.replace('O', '0')
+
+        esperados = []
+        if lbl.startswith('S') and lbl[1:].isdigit():
+            s = int(lbl[1:])
+            esperados = [f"00:00:{s:02d}", f"00:{s:02d}"]
+        elif lbl.startswith('M') and lbl[1:].isdigit():
+            m = int(lbl[1:])
+            esperados = [f"00:{m:02d}:00", f"{m:02d}:00"]
+        elif lbl.startswith('H') and lbl[1:].isdigit():
+            h = int(lbl[1:])
+            esperados = [f"{h:02d}:00:00"]
+
+        if not esperados:
+            return False
+
+        # Acepta coincidencia exacta o con prefijo/sufijo (según cómo recorte OCR).
+        for e in esperados:
+            if txt == e or txt.endswith(e) or e.endswith(txt):
+                return True
+        return False
+
+    def abrir_selector_tiempo(self) -> bool:
+        """Abre el panel de tiempo con clic aleatorio en su zona."""
+        return self._click_aleatorio_en_zona(cfg.ZONA_ABRIR_SELECTOR_TIEMPO)
+
+    def cerrar_selector_tiempo(self) -> bool:
+        """Cierra el panel de tiempo con clic aleatorio fuera del recuadro."""
+        return self._click_aleatorio_en_zona(cfg.ZONA_CERRAR_SELECTOR_TIEMPO)
+
+    def seleccionar_tiempo(self, ojo_visual, tiempo_objetivo: str | None = None) -> tuple[bool, str | None]:
+        """Selecciona un tiempo desde 9 recuadros, verifica OCR y cierra panel.
+
+        Si no se indica tiempo_objetivo, elige aleatoriamente uno de los 9.
+        """
+        objetivo_norm = self._normalizar_tiempo_label(tiempo_objetivo) if tiempo_objetivo else None
+
+        # Si ya está en el tiempo objetivo, no abrir selector ni hacer clic.
+        if objetivo_norm and ojo_visual:
+            lectura_actual = ojo_visual.leer_tiempo_actual(cfg.ZONA_TIEMPO_ACTUAL)
+            if self._lectura_tiempo_valida_para_label(objetivo_norm, lectura_actual):
+                return True, objetivo_norm
+
+        if not self.abrir_selector_tiempo():
+            return False, None
+
+        recuadros = list(cfg.TIEMPOS_RECUADROS or [])
+        if not recuadros:
+            self.cerrar_selector_tiempo()
+            return False, None
+
+        if objetivo_norm:
+            candidatos = [r for r in recuadros if self._normalizar_tiempo_label(r.get('label')) == objetivo_norm]
+        else:
+            candidatos = recuadros[:]
+
+        if not candidatos:
+            self.cerrar_selector_tiempo()
+            return False, None
+
+        elegido = random.choice(candidatos)
+        zona_click = elegido.get('zona_click')
+        if not self._click_aleatorio_en_zona(zona_click):
+            self.cerrar_selector_tiempo()
+            return False, None
+
+        label = elegido.get('label')
+        self.cerrar_selector_tiempo()
+
+        # Verifica sobre el botón de tiempo una vez cerrado el panel.
+        lectura = None
+        if ojo_visual:
+            for _ in range(4):
+                lectura = ojo_visual.leer_tiempo_actual(cfg.ZONA_TIEMPO_ACTUAL)
+                if lectura:
+                    break
+                time.sleep(random.uniform(0.12, 0.22))
+
+        ok = self._lectura_tiempo_valida_para_label(label, lectura)
+        return ok, label
+
+    def cerrar_lista_pares(self) -> bool:
+        """Cierra el desplegable con un clic fuera de la lista."""
+        if self._click_aleatorio_en_zona(cfg.ZONA_CERRAR_LISTA_PARES):
+            return True
+
+        coord = cfg.COORD_CERRAR_LISTA_PARES
+        if not coord or len(coord) != 2:
+            return False
+        x, y = coord
+        self._mover_y_click_humanizado(x, y)
+        time.sleep(random.uniform(0.2, 0.4))
+        return True
+
+    def capturar_pares_lista(self, ojo_visual) -> list:
+        """Abre la lista y lee los 13 pares por OCR (nombre + pago).
+
+        Devuelve una lista de dicts:
+            {
+                "indice": int,
+                "coord":  [x, y],
+                "zona_click": {"top": int, "left": int, "width": int, "height": int} | None,
+                "nombre": str | None,
+                "es_otc": bool,
+                "pago":   float | None,   # ej. 92.0
+            }
+
+        Tipo OTC se detecta automáticamente si el nombre contiene "OTC".
+        """
+        self.abrir_lista_pares()
+        resultado = []
+        for i, entrada in enumerate(cfg.PARES_LISTA):
+            zona_ocr      = entrada.get('zona_ocr')
+            zona_ocr_pago = entrada.get('zona_ocr_pago')
+
+            nombre = ojo_visual.leer_par_en_posicion_lista(zona_ocr) if zona_ocr else None
+            pago   = ojo_visual.leer_pago_en_posicion_lista(zona_ocr_pago) if zona_ocr_pago else None
+            es_otc = bool(nombre and 'OTC' in nombre.upper())
+
+            resultado.append({
+                'indice': i,
+                'coord':  entrada['coord'],
+                'zona_click': entrada.get('zona_click'),
+                'nombre': nombre,
+                'es_otc': es_otc,
+                'pago':   pago,
+            })
+        return resultado
+
+    def click_en_par(self, par_info: dict) -> bool:
+        """Hace clic en un par usando zona completa (aleatorio) o coord legacy."""
+        zona_click = par_info.get('zona_click') if par_info else None
+        if zona_click and self._click_aleatorio_en_zona(zona_click):
+            self.cerrar_lista_pares()
+            return True
+
+        coord = par_info.get('coord') if par_info else None
+        if coord and len(coord) == 2:
+            ok = self.click_en_coord(coord)
+            if ok:
+                self.cerrar_lista_pares()
+            return ok
+        return False
+
+    def click_en_coord(self, coord) -> bool:
+        """Hace clic humanizado en ``coord`` (lista ya abierta)."""
+        x, y = coord
+        self._mover_y_click_humanizado(x, y)
+        time.sleep(random.uniform(0.35, 0.55))
+        return True

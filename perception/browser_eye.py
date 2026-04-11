@@ -38,9 +38,9 @@ class BrowserEye:
             print(f"   - Driver soporta: {driver_major}")
             print(f"   - Navegador en {debugger_address}: {browser_full}")
             print("\nSolución rápida:")
-            print("1) Cierra el navegador que abrió el puerto 9222")
+            print(f"1) Cierra el navegador que abrió el puerto {debugger_address}")
             print("2) Abre Chromium del sistema (misma versión que chromedriver):")
-            print("   /usr/bin/chromium --remote-debugging-port=9222 --user-data-dir=/tmp/argos-profile")
+            print(f"   /usr/bin/chromium --remote-debugging-port={debugger_address.split(':')[-1]} --user-data-dir=/tmp/argos-profile")
             print("3) Vuelve a lanzar: python3 main.py")
             print("\nAlternativa: export CHROMEDRIVER_PATH=/ruta/chromedriver_compatible")
             raise

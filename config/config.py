@@ -21,6 +21,16 @@ TAKE_PROFIT_SESION_PCT = float(os.getenv("TAKE_PROFIT_SESION_PCT", "15"))
 RESULTADO_TIMEOUT_SEG = float(os.getenv("RESULTADO_TIMEOUT_SEG", "20"))
 RESULTADO_ESPERA_MINIMA_SEG = float(os.getenv("RESULTADO_ESPERA_MINIMA_SEG", "3"))
 
+# --- GRABACIÓN DE OPERACIONES (VIDEO) ---
+GRABAR_OPERACIONES = os.getenv("GRABAR_OPERACIONES", "true").lower() == "true"
+GRABAR_ADELANTO_SEG = float(os.getenv("GRABAR_ADELANTO_SEG", "0"))  # inmediato tras disparo (sin espera)
+GRABAR_RETRASO_SEG = float(os.getenv("GRABAR_RETRASO_SEG", "6"))    # 3s operación + 3s espera post
+CARPETA_VIDEOS = os.getenv("CARPETA_VIDEOS", "logs/videos_operaciones")
+
+# Zona de grabación (calibrable con tools/recalibrar_zona_grabar.py)
+# Si está vacía/None, graba toda la pantalla. Si tiene valores, graba solo esa región.
+ZONA_GRABAR_TL = [576, 70]
+ZONA_GRABAR_BR = [1827, 1059]
 # --- MÓDULO DE VETO IA ---
 # Umbral mínimo de P(Win) para permitir la operación [0.0 – 1.0]
 IA_UMBRAL_VETO = float(os.getenv("IA_UMBRAL_VETO", "0.65"))
@@ -36,9 +46,8 @@ ZONA_HORARIA = os.getenv("ZONA_HORARIA", _config_json.get("ZONA_HORARIA", "UTC")
 ACTIVO_ID = "AUDCAD_otc"
 
 # Zonas de Clic (Gráfico)
-ZONA_SEGURA_TL = [141, 242]
-ZONA_SEGURA_BR = [1597, 1050]
-
+ZONA_SEGURA_TL = [339, 151]
+ZONA_SEGURA_BR = [1481, 931]
 # Zonas de Lectura (Nombre del Par)
 ZONA_PAR_TL = [107, 79]
 ZONA_PAR_BR = [238, 122]

@@ -41,20 +41,35 @@ class SessionManager:
         return saldo
 
     def _leer_saldo_inicial_ocr(self, intentos=8):
-        """Intenta leer el saldo inicial desde pantalla con OCR."""
+        """Intenta leer el saldo inicial desde pantalla con OCR.
+
+        Usa varias lecturas y devuelve una estimación robusta para evitar
+        falsos positivos puntuales (ej: leer "30" cuando el saldo real es 259.xx).
+        """
         if self.ojo_visual is None:
             return None
 
         import time
+        import statistics
+
+        lecturas_validas = []
 
         for intento in range(1, intentos + 1):
             saldo = self.ojo_visual.obtener_saldo_pantalla()
             if saldo is not None and saldo > 0:
-                return float(saldo)
+                lecturas_validas.append(float(saldo))
             if intento < intentos:
                 time.sleep(0.35)
 
-        return None
+        if not lecturas_validas:
+            return None
+
+        # Mediana robusta contra outliers OCR de una sola lectura.
+        saldo_estimado = float(statistics.median(lecturas_validas))
+        if len(lecturas_validas) >= 3:
+            print(f"🔎 OCR saldo (muestras): {', '.join(f'{x:.2f}' for x in lecturas_validas)}")
+            print(f"✅ Saldo OCR estabilizado: ${saldo_estimado:.2f}")
+        return saldo_estimado
 
     # ------------------------------------------------------------------ #
     # Cambio de saldo                                                      #

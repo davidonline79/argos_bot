@@ -68,7 +68,8 @@ class ResultadoValidator:
             stake=stake,
         )
 
-    def validar(self, senal, stake, max_intentos=35, espera_minima_seg=20):
+    def validar(self, senal, stake, max_intentos=35, espera_minima_seg=20,
+                on_disparo=None):
         """Ejecuta el disparo y detecta W/L comparando saldo antes/después.
 
         Args:
@@ -76,6 +77,7 @@ class ResultadoValidator:
             stake: importe apostado
             max_intentos: segundos máximos TOTALES para confirmar resultado tras disparo
             espera_minima_seg: espera mínima antes de evaluar resultado final
+            on_disparo: callback opcional ejecutado justo después del disparo
 
         Returns:
             str: 'W', 'L' o 'E'
@@ -91,6 +93,11 @@ class ResultadoValidator:
         # 2. Ejecutar disparo
         self.mano.ganar_foco_estocastico()
         self.mano.ejecutar_disparo(senal)
+        if on_disparo is not None:
+            try:
+                on_disparo()
+            except Exception as exc:
+                print(f"⚠️ Callback post-disparo falló: {exc}")
 
         # 3. Esperar cierre mínimo dentro del presupuesto total de confirmación.
         inicio_confirmacion = time.time()

@@ -28,6 +28,7 @@ from core.captura import CapturaEngine
 from core.vetos import VetoEngine
 from core.resultado import ResultadoValidator
 from core.pipeline import OperacionPipeline
+from app.bootstrap import cerrar_navegador_debug
 from utils.logger import ArgosLogger
 from utils.tui_view import TUIView
 from utils.operaciones_registro import RegistroVuelta
@@ -84,6 +85,117 @@ class ArgosBunker:
         self.pausa_activa = False
         self._stdin_fd = None
         self._stdin_original = None
+        self._salir_solicitado = False
+
+        # Rotación automática de par (cada 2 pérdidas)
+        self._perdidas_rot = 0   # retrocompat: espejo de pérdidas consecutivas del par
+        self._pares_usados: set = set()  # nombres de pares ya operados en esta sesión
+        self._par_actual_id = cfg.ACTIVO_ID
+        self._par_inicio_ts = time.time()
+        self._par_tiempo_max_seg = random.randint(600, 780)  # 10-13 min
+        self._par_perdidas_consecutivas = 0
+        self._par_perdidas_total = 0
+
+    def _reset_control_par(self, par_id=None):
+        """Resetea contadores del par actual tras una rotación/sincronización."""
+        self._par_actual_id = par_id or cfg.ACTIVO_ID
+        self._par_inicio_ts = time.time()
+        self._par_tiempo_max_seg = random.randint(600, 780)
+        self._par_perdidas_consecutivas = 0
+        self._par_perdidas_total = 0
+        self._perdidas_rot = 0
+
+    def _debe_rotar_por_tiempo(self):
+        """Indica si ya se excedió el tiempo máximo aleatorio en el par actual."""
+        transcurrido = time.time() - self._par_inicio_ts
+        return transcurrido >= self._par_tiempo_max_seg
+
+    def _actualizar_control_par_por_resultado(self, res):
+        """Actualiza pérdidas del par y devuelve motivo de rotación si aplica."""
+        if res == 'L':
+            self._par_perdidas_consecutivas += 1
+            self._par_perdidas_total += 1
+        elif res in ('W', 'E'):
+            self._par_perdidas_consecutivas = 0
+
+        self._perdidas_rot = self._par_perdidas_consecutivas
+
+        if self._par_perdidas_consecutivas >= 2:
+            return "2 pérdidas seguidas en el mismo par"
+        if self._par_perdidas_total >= 3:
+            return "3 pérdidas acumuladas en el mismo par"
+        return None
+
+    @staticmethod
+    def _normalizar_nombre_par(nombre: str | None) -> str | None:
+        if not nombre:
+            return None
+        limpio = str(nombre).upper().replace('/', '').replace(' ', '')
+        if limpio.endswith('OTC') and not limpio.endswith('_OTC'):
+            limpio = limpio[:-3] + '_OTC'
+        return limpio
+
+    def _rotar_par(self, motivo="criterio de rotación", excluir_actual: bool = False):
+        """Escanea la lista de pares, filtra por tipo y elige uno no operado aún."""
+        es_otc = cfg.ACTIVO_ID.endswith('_otc')
+        etiqueta = "OTC" if es_otc else "Normal"
+        self.estado_operativo = f"Escaneando lista de pares ({etiqueta})"
+        print(f"\n🔄 Escaneando lista para cambio de par ({etiqueta})... Motivo: {motivo}")
+
+        # Captura OCR de los 13 pares con la lista abierta
+        pares = self.mano.capturar_pares_lista(self.ojo_visual)
+
+        # Candidatos del tipo correcto (OTC o Normal) con pago >= 92%
+        candidatos = [
+            p for p in pares
+            if p['es_otc'] == es_otc and (p.get('pago') is None or p['pago'] >= 92.0)
+        ]
+
+        if excluir_actual:
+            actual_norm = self._normalizar_nombre_par(cfg.ACTIVO_ID)
+            candidatos = [
+                p for p in candidatos
+                if self._normalizar_nombre_par(p.get('nombre')) != actual_norm
+            ]
+
+        # Excluir ya usados; si no queda ninguno, reiniciar el histórico
+        disponibles = [p for p in candidatos if p['nombre'] not in self._pares_usados]
+        if not disponibles:
+            print("♻️  Todos los pares del tipo ya fueron operados. Reiniciando historial.")
+            self._pares_usados.clear()
+            disponibles = candidatos
+
+        if not disponibles:
+            print("⚠️ No se encontraron pares del tipo requerido en la lista. Cerrando desplegable.")
+            self._perdidas_rot = 0
+            return
+
+        nombre_estrategia = str(getattr(getattr(self, 'estrategia', None), 'nombre', '')).lower()
+        if nombre_estrategia == 'inercia':
+            elegido = random.choice(disponibles)
+        else:
+            elegido = disponibles[0]
+        nombre = elegido['nombre'] or f"pos{elegido['indice']+1}"
+        pago   = elegido.get('pago')
+        pago_str = f"  pago={pago:.0f}%" if pago is not None else ""
+        print(f"✅ Par elegido: {nombre} (posición {elegido['indice']+1}/13{pago_str})")
+        self.estado_operativo = f"Cambiando a par: {nombre}"
+
+        # La lista ya está abierta tras capturar_pares_lista
+        self.mano.click_en_par(elegido)
+        if elegido['nombre']:
+            self._pares_usados.add(elegido['nombre'])
+
+        # Actualizar payout en Masaniello si se leyó correctamente
+        if pago is not None and hasattr(self, 'gestor'):
+            self.gestor.actualizar_payout(pago)
+            cfg.PAYOUT = pago
+            print(f"💰 Payout actualizado a {pago:.0f}%")
+
+        time.sleep(0.5)
+        if not self.engine.sincronizar_par():
+            print("⚠️ No se pudo sincronizar el nuevo par. Continuando de todas formas.")
+        self._reset_control_par(cfg.ACTIVO_ID)
 
     def _generar_senal(self, ticks):
         if len(ticks) < 30:
@@ -136,10 +248,15 @@ class ArgosBunker:
 
     def _pausa_callback(self):
         tecla = self._leer_tecla_no_bloqueante()
+        if tecla == 'q':
+            self._salir_solicitado = True
+            self.pausa_activa = False
+            print("\n🛑 Salida solicitada por teclado (Q). Cerrando sesión...")
+            return False
         if tecla == 'p' and not self.pausa_activa:
             self.pausa_activa = True
             print("\n⏸️ SESIÓN PAUSADA. Puedes cambiar par o hacer ajustes.")
-            print("▶️ Pulsa 'R' para reanudar.")
+            print("▶️ Pulsa 'R' para reanudar o 'Q' para salir.")
             return True
         if tecla == 'r' and self.pausa_activa:
             self.pausa_activa = False
@@ -153,7 +270,7 @@ class ArgosBunker:
         return self.pausa_activa
 
     def _esperar_si_pausado(self, ticks_len=0, stake=0.0):
-        while self.pausa_activa:
+        while self.pausa_activa and not self._salir_solicitado:
             self._pausa_callback()
             if hasattr(self, 'gestor'):
                 self.ui.render(
@@ -164,9 +281,15 @@ class ArgosBunker:
             time.sleep(0.1)
 
     def _cerrar_vuelta(self, stake_msg, registro_vuelta, num_vuelta):
-        ganancia = registro_vuelta.ganancia_neta(self.gestor.payout_rate)
+        conteos = registro_vuelta.contar_resultados()
+        w = conteos.get("W", 0)
+        l = conteos.get("L", 0)
+        e = conteos.get("E", 0)
         icono = "✅" if "EXITOSA" in stake_msg else "❌"
-        self.historial_vueltas.append(f"{icono} ${ganancia:+.2f}")
+        detalle = f"{w}W {l}L"
+        if e > 0:
+            detalle += f" {e}E"
+        self.historial_vueltas.append(f"{icono}{num_vuelta}. {detalle}")
         print("\n" + registro_vuelta.resumen())
         print(self.historico_sr.resumen())
         self.gestor.reset_vuelta(stake_msg)
@@ -291,17 +414,18 @@ class ArgosBunker:
         if not self.engine.sincronizar_par():
             print("❌ No se pudo validar el par activo contra WebSocket. Abortando sesión.")
             return
+        self._reset_control_par(cfg.ACTIVO_ID)
+        self._stake_preparado = None
 
         self.saldo_inicial = self.session.pedir_saldo()
         if self.saldo_inicial is None:
             return
         self.estado_operativo = "Saldo inicial registrado"
-
-        self.saldo_inicial, salir = self.session.ofrecer_cambio_saldo(self.saldo_inicial)
-        if salir:
-            return
+        print("✅ Continuando con saldo detectado (sin solicitud de cambio manual).")
 
         self.gestor = MasanielloNormal(caja_inicial=self.saldo_inicial, payout=cfg.PAYOUT)
+        # Actualiza/cambia par al entrar para empezar sesión en un par fresco.
+        self._rotar_par(motivo="actualización inicial al entrar", excluir_actual=True)
         pipeline = OperacionPipeline(
             self.estrategia, self.vetos, self.validador_ia, self.resultado_validator,
             self.recolector, self.escriba, self.sr_detector, self.historico_sr
@@ -312,8 +436,20 @@ class ArgosBunker:
         num_vuelta = 1
         try:
             while True:
+                if self._salir_solicitado:
+                    break
+
                 if self._pausa_callback():
                     self._esperar_si_pausado()
+                if self._salir_solicitado:
+                    break
+
+                # Rotación por permanencia máxima en el mismo par (10-13 min aleatorios)
+                if self._debe_rotar_por_tiempo():
+                    mins = (time.time() - self._par_inicio_ts) / 60.0
+                    self._rotar_par(motivo=f"tiempo en par agotado ({mins:.1f} min)")
+                    self._stake_preparado = None
+                    continue
 
                 registro_vuelta = RegistroVuelta(num_vuelta)
                 self.estado_operativo = "Calculando stake"
@@ -350,6 +486,8 @@ class ArgosBunker:
 
                 if self._pausa_callback():
                     self._esperar_si_pausado(ticks_len=len(ticks), stake=stake)
+                if self._salir_solicitado:
+                    break
 
                 self.estado_operativo = "Buscando senal de entrada"
                 senal = self._generar_senal(list(ticks))
@@ -370,6 +508,10 @@ class ArgosBunker:
                     if self.primer_disparo:
                         self.primer_disparo = False
 
+                    motivo_rotacion = self._actualizar_control_par_por_resultado(res)
+                    if motivo_rotacion:
+                        self._rotar_par(motivo=motivo_rotacion)
+
                     if self.session.debe_detener(self.operaciones_cerradas, self.saldo_inicial, self.gestor):
                         break
 
@@ -386,3 +528,5 @@ class ArgosBunker:
         finally:
             self.captura.detener_background()
             self._desactivar_lectura_teclas()
+            if self._salir_solicitado:
+                cerrar_navegador_debug()

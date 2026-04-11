@@ -3,6 +3,7 @@
 import time
 from brain.features import extract_features
 from config import config as cfg
+from core.grabador_operacion import GrabadorOperacion
 
 
 class OperacionPipeline:
@@ -29,6 +30,8 @@ class OperacionPipeline:
         self.escriba = escriba
         self.sr_detector = sr_detector
         self.historico_sr = historico_sr
+        # Grabador de operaciones (opcional)
+        self.grabador = GrabadorOperacion(carpeta_salida=cfg.CARPETA_VIDEOS) if cfg.GRABAR_OPERACIONES else None
 
     def ejecutar(self, senal, stake, ticks, gestor, registro_vuelta):
         """Ejecuta el ciclo completo de una operación.
@@ -66,11 +69,23 @@ class OperacionPipeline:
 
         # 4. Disparo + resultado automático
         registro_vuelta.agregar_operacion(senal, stake, "?")
+
+        def _iniciar_grabacion_post_disparo():
+            if not self.grabador:
+                return
+            self.grabador.iniciar(
+                par=cfg.ACTIVO_ID,
+                senal=senal,
+                stake=stake,
+                adelanto_seg=0.0,
+            )
+
         res = self.resultado_validator.validar(
             senal,
             stake,
             max_intentos=cfg.RESULTADO_TIMEOUT_SEG,
             espera_minima_seg=cfg.RESULTADO_ESPERA_MINIMA_SEG,
+            on_disparo=_iniciar_grabacion_post_disparo,
         )
         
         # Reconciliación final con saldo real de Pocket para corregir W/L/E falsos.
@@ -81,7 +96,11 @@ class OperacionPipeline:
             stake=stake,
         )
 
-        # 5. Guardar datos de entrenamiento
+        # Detener grabación (3s después de cerrada la operación)
+        if self.grabador:
+            self.grabador.detener(resultado=res, retraso_post_seg=cfg.GRABAR_RETRASO_SEG)
+
+        # 6. Guardar datos de entrenamiento
         res_efectivo = gestor.registrar_resultado(res, float(f"{stake:.2f}"), saldo_real=saldo_real)
         registro_vuelta.operaciones[-1].resultado = res_efectivo
 
@@ -89,11 +108,11 @@ class OperacionPipeline:
             self.recolector.guardar_ejemplo(ticks, senal, res_efectivo)
             self.recolector.guardar_features_ejemplo(feats, senal, res_efectivo)
 
-        # 7. Log
+        # 8. Log
         self.escriba.registrar_operativa(
             ts, gestor.num_vuelta, senal, stake, res_efectivo, gestor.caja_actual)
 
-        # 8. Actualizar zonas S/R
+        # 9. Actualizar zonas S/R
         soportes, resistencias = self.sr_detector.detectar_niveles(ticks)
         for s in soportes:
             self.historico_sr.agregar_zona("SOPORTE", s)

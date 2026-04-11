@@ -2,6 +2,7 @@
 
 import time
 from brain.features import extract_features
+from config import config as cfg
 
 
 class OperacionPipeline:
@@ -65,10 +66,20 @@ class OperacionPipeline:
 
         # 4. Disparo + resultado automático
         registro_vuelta.agregar_operacion(senal, stake, "?")
-        res = self.resultado_validator.validar(senal, stake, max_intentos=35, espera_minima_seg=20)
+        res = self.resultado_validator.validar(
+            senal,
+            stake,
+            max_intentos=cfg.RESULTADO_TIMEOUT_SEG,
+            espera_minima_seg=cfg.RESULTADO_ESPERA_MINIMA_SEG,
+        )
         
         # Reconciliación final con saldo real de Pocket para corregir W/L/E falsos.
-        saldo_real = self.resultado_validator.leer_saldo_actual(intentos=8, pausa=0.2)
+        saldo_real = self.resultado_validator.leer_saldo_actual(
+            intentos=8,
+            pausa=0.2,
+            saldo_referencia=gestor.caja_actual,
+            stake=stake,
+        )
 
         # 5. Guardar datos de entrenamiento
         res_efectivo = gestor.registrar_resultado(res, float(f"{stake:.2f}"), saldo_real=saldo_real)

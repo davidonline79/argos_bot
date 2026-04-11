@@ -26,8 +26,22 @@ class MasanielloNormal:
         self.limite_perdida_vuelta = self.caja_inicial * 0.20
         self.perdida_acumulada = 0.0
 
+    def actualizar_payout(self, payout: float):
+        """Actualiza el payout en caliente (ej. al cambiar de par).
+
+        Args:
+            payout: valor entre 1 y 99 (ej. 92).
+        """
+        if payout <= 0 or payout >= 100:
+            return
+        self.payout_rate = payout / 100.0
+        self.Q = 1.0 + self.payout_rate
+        self.p = 1.0 / self.Q
+        self._recalcular_stake = True  # fuerza recálculo del stake
+
     def _probabilidad_binomial(self, E, W):
-        if W <= 0: return 1.0
+        if W <= 0:
+            return 1.0
         if E < W: return 0.0
         prob = 0.0
         for k in range(W, E + 1):
@@ -37,6 +51,13 @@ class MasanielloNormal:
     @staticmethod
     def _fmt_money(valor):
         return f"{float(valor):.2f}".rstrip('0').rstrip('.')
+
+    def _delta_real_es_plausible(self, delta_real, importe):
+        margen = max(0.35, max(float(importe), float(importe) * self.payout_rate, 1.0) * 0.45)
+        cambios_esperados = (-float(importe), float(importe) * self.payout_rate)
+        if abs(float(delta_real)) <= 0.01:
+            return True
+        return any(abs(float(delta_real) - cambio) <= margen for cambio in cambios_esperados)
 
     def calcular_stake(self):
         # 1. Comprobamos si hemos tocado el límite de pérdida del 20% en esta vuelta
@@ -77,6 +98,17 @@ class MasanielloNormal:
             str: resultado efectivo aplicado ('W'|'L'|'E')
         """
         resultado_efectivo = resultado
+
+        if saldo_real is not None:
+            saldo_antes = self.caja_actual
+            delta_real = float(saldo_real) - saldo_antes
+
+            if not self._delta_real_es_plausible(delta_real, importe):
+                saldo_txt = self._fmt_money(float(saldo_real))
+                delta_txt = self._fmt_money(abs(delta_real))
+                signo = '+' if delta_real >= 0 else '-'
+                print(f"⚠️ Saldo OCR implausible descartado: ${saldo_txt} (delta {signo}${delta_txt})")
+                saldo_real = None
 
         if saldo_real is not None:
             saldo_antes = self.caja_actual

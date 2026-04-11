@@ -72,3 +72,13 @@ def test_stake_se_mantiene_tras_empate():
     stake_2 = m.calcular_stake()
 
     assert stake_2 == pytest.approx(stake_1)
+
+
+def test_registrar_resultado_descarta_saldo_real_implausible():
+    m = MasanielloNormal(caja_inicial=272.02, payout=92)
+
+    resultado = m.registrar_resultado("L", 1, saldo_real=7.0)
+
+    assert resultado == "L"
+    assert m.caja_actual == pytest.approx(271.02)
+    assert m.historial[-1] == "L"

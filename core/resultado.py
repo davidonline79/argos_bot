@@ -2,6 +2,8 @@
 
 import time
 
+from config import config as cfg
+
 
 class ResultadoValidator:
     """Lee el saldo antes/después del disparo para determinar W/L automáticamente."""
@@ -9,8 +11,36 @@ class ResultadoValidator:
     def __init__(self, ojo_visual, mano, teclado=None):
         self.ojo_visual = ojo_visual
         self.mano = mano
+        self.teclado = teclado
 
-    def _leer_saldo_con_reintentos(self, intentos=10, pausa=0.25):
+    @staticmethod
+    def _margen_plausibilidad(stake, payout_rate):
+        stake = max(0.0, float(stake or 0.0))
+        base = max(stake, stake * max(0.0, float(payout_rate or 0.0)), 1.0)
+        return max(0.35, base * 0.45)
+
+    def _delta_es_plausible(self, delta, stake):
+        if stake is None:
+            return True
+
+        payout_rate = float(getattr(cfg, 'PAYOUT', 92.0)) / 100.0
+        margen = self._margen_plausibilidad(stake, payout_rate)
+        stake = float(stake)
+        cambios_esperados = (-stake, stake * payout_rate)
+        return any(abs(float(delta) - cambio) <= margen for cambio in cambios_esperados)
+
+    def _saldo_es_plausible(self, saldo_referencia, saldo_leido, stake):
+        if saldo_referencia is None or saldo_leido is None or stake is None:
+            return True
+
+        delta = float(saldo_leido) - float(saldo_referencia)
+        if abs(delta) <= 0.01:
+            return True
+
+        return self._delta_es_plausible(delta, stake)
+
+    def _leer_saldo_con_reintentos(self, intentos=10, pausa=0.25,
+                                   saldo_referencia=None, stake=None):
         """Lee saldo varias veces para amortiguar fallos intermitentes de OCR."""
         ultimo = None
         lecturas_validas = []
@@ -18,6 +48,9 @@ class ResultadoValidator:
             s = self.ojo_visual.obtener_saldo_pantalla()
             if s is not None:
                 valor = float(s)
+                if not self._saldo_es_plausible(saldo_referencia, valor, stake):
+                    time.sleep(pausa)
+                    continue
                 lecturas_validas.append(valor)
                 # Devuelve rápido si obtiene 2 lecturas iguales (confirmado)
                 if len(lecturas_validas) >= 2 and abs(lecturas_validas[-1] - lecturas_validas[-2]) < 0.01:
@@ -26,9 +59,14 @@ class ResultadoValidator:
             time.sleep(pausa)
         return ultimo
 
-    def leer_saldo_actual(self, intentos=8, pausa=0.2):
+    def leer_saldo_actual(self, intentos=8, pausa=0.2, saldo_referencia=None, stake=None):
         """Lectura pública de saldo para reconciliación externa."""
-        return self._leer_saldo_con_reintentos(intentos=intentos, pausa=pausa)
+        return self._leer_saldo_con_reintentos(
+            intentos=intentos,
+            pausa=pausa,
+            saldo_referencia=saldo_referencia,
+            stake=stake,
+        )
 
     def validar(self, senal, stake, max_intentos=35, espera_minima_seg=20):
         """Ejecuta el disparo y detecta W/L comparando saldo antes/después.
@@ -74,7 +112,7 @@ class ResultadoValidator:
 
         print(f"⏳ Confirmando resultado (máx {restante:.1f}s restantes)...")
         tolerancia_cambio = 0.01
-        confirmaciones_necesarias = 1
+        confirmaciones_necesarias = 2
         ventana_poll = 0.15  # Leer más frecuente (cada 150ms)
 
         consecutivos = 0
@@ -89,7 +127,12 @@ class ResultadoValidator:
             print(f"\r🔍 Verificando saldo... {tiempo_restante:>5.1f}s restantes ", end='', flush=True)
 
             time.sleep(ventana_poll)
-            saldo_lectura = self._leer_saldo_con_reintentos(intentos=3, pausa=0.2)
+            saldo_lectura = self._leer_saldo_con_reintentos(
+                intentos=3,
+                pausa=0.2,
+                saldo_referencia=saldo_antes,
+                stake=stake,
+            )
             if saldo_lectura is None:
                 continue
 
@@ -114,7 +157,12 @@ class ResultadoValidator:
 
         if saldo_confirmado is None:
             # Último intento de conciliación antes de declarar empate técnico.
-            saldo_final = self._leer_saldo_con_reintentos(intentos=8, pausa=0.2)
+            saldo_final = self._leer_saldo_con_reintentos(
+                intentos=8,
+                pausa=0.2,
+                saldo_referencia=saldo_antes,
+                stake=stake,
+            )
             if saldo_final is not None:
                 diferencia_final = saldo_final - saldo_antes
                 if abs(diferencia_final) > tolerancia_cambio:

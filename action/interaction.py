@@ -9,6 +9,8 @@ class CyborgHand:
         # Ahora usa directamente las coordenadas de la zona segura del config
         self.tl = cfg.ZONA_SEGURA_TL
         self.br = cfg.ZONA_SEGURA_BR
+        self._ultima_pos_foco = None
+        self._ultimo_foco_ts = 0.0
         # Reduce el retardo global entre llamadas de pyautogui.
         pyautogui.PAUSE = 0.01
 
@@ -33,17 +35,55 @@ class CyborgHand:
         pyautogui.keyUp(modificador)
 
     def _mover_y_click_humanizado(self, x: int, y: int):
-        """Movimiento + clic humanizado reutilizable para todos los clics."""
+        """Movimiento + clic humanizado con trayectorias no-lineales y ruido."""
         self._latencia_cognitiva()
 
-        # Duración proporcional a distancia para evitar saltos robóticos.
-        actual_x, actual_y = pyautogui.position()
-        distancia = math.hypot(x - actual_x, y - actual_y)
-        base = min(0.45, max(0.12, distancia / 2200.0))
-        duracion = self._duracion_con_variacion(base, variacion=0.08)
+        start_x, start_y = pyautogui.position()
+        
+        # Desviación de overshooting (pasarse un poco)
+        target_x, target_y = x, y
+        overshoot = False
+        if random.random() < 0.25:
+            overshoot = True
+            target_x += random.randint(-5, 5)
+            target_y += random.randint(-5, 5)
 
-        pyautogui.moveTo(x, y, duration=duracion, tween=pyautogui.easeOutQuad)
-        time.sleep(random.uniform(0.03, 0.08))
+        # Punto de control para curva Bezier
+        distancia = math.hypot(target_x - start_x, target_y - start_y)
+        dev_max = int(min(200, distancia / 2))
+        cp_x = (start_x + target_x) / 2 + random.randint(-dev_max, dev_max)
+        cp_y = (start_y + target_y) / 2 + random.randint(-dev_max, dev_max)
+
+        steps = max(15, min(100, int(distancia / 15))) 
+        
+        # Movimiento Bezier a micro-pasitos + jitter
+        for i in range(1, steps + 1):
+            t = i / steps
+            bx = (1 - t)**2 * start_x + 2 * (1 - t) * t * cp_x + t**2 * target_x
+            by = (1 - t)**2 * start_y + 2 * (1 - t) * t * cp_y + t**2 * target_y
+
+            jitter_x = random.gauss(0, 1.2)
+            jitter_y = random.gauss(0, 1.2)
+            
+            pyautogui.moveTo(int(bx + jitter_x), int(by + jitter_y))
+            
+            base_sleep = random.uniform(0.001, 0.003)
+            # Frena al salir y al llegar
+            if t < 0.2 or t > 0.8:
+                base_sleep += random.uniform(0.002, 0.005)
+            time.sleep(base_sleep)
+
+        # Corrección de overshoot final
+        if overshoot or pyautogui.position() != (x, y):
+            time.sleep(random.uniform(0.03, 0.08))
+            cx, cy = pyautogui.position()
+            pasos_corr = random.randint(3, 8)
+            for i in range(1, pasos_corr + 1):
+                pt = i / pasos_corr
+                pyautogui.moveTo(int(cx + (x - cx) * pt), int(cy + (y - cy) * pt))
+                time.sleep(random.uniform(0.002, 0.006))
+
+        time.sleep(random.uniform(0.05, 0.12))
         pyautogui.click()
         time.sleep(random.uniform(0.18, 0.35))
 
@@ -65,6 +105,26 @@ class CyborgHand:
         target_y = max(0, min(target_y, screen_h - 1))
 
         self._mover_y_click_humanizado(target_x, target_y)
+        self._ultima_pos_foco = pyautogui.position()
+        self._ultimo_foco_ts = time.time()
+
+    def foco_preparado_valido(self, tolerancia_px: int = 4, max_edad_seg: float = 45.0) -> bool:
+        """Indica si el último foco sigue siendo válido (ratón sin cambios relevantes)."""
+        if self._ultima_pos_foco is None:
+            return False
+        if (time.time() - float(self._ultimo_foco_ts or 0.0)) > max(0.0, float(max_edad_seg)):
+            return False
+        try:
+            actual = pyautogui.position()
+            dx = abs(int(actual.x) - int(self._ultima_pos_foco.x))
+            dy = abs(int(actual.y) - int(self._ultima_pos_foco.y))
+            return dx <= max(0, int(tolerancia_px)) and dy <= max(0, int(tolerancia_px))
+        except Exception:
+            return False
+
+    def invalidar_foco_preparado(self):
+        self._ultima_pos_foco = None
+        self._ultimo_foco_ts = 0.0
 
     def abrir_lista_pares(self):
         """Hace clic en el botón que despliega el selector de pares."""

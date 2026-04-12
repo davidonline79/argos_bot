@@ -1,6 +1,7 @@
 """Sincronización de velas (candles) con el reloj del sistema."""
 
 import time
+import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -8,7 +9,8 @@ from zoneinfo import ZoneInfo
 class VelaSync:
     """Detecta apertura/cierre de velas basándose en el reloj del sistema.
 
-    Soporta timeframes: M1 (1min), M5 (5min), M15 (15min), M30 (30min), H1 (1h).
+    Soporta formatos: S3, S15, S30, M1, M5, M15, M30, H1, H4,
+    y variantes como '3s', '1m', '2h'.
 
     Ejemplo:
         >>> sync = VelaSync(timeframe="M5", zona_horaria="UTC")
@@ -18,20 +20,61 @@ class VelaSync:
     """
 
     _TIMEFRAMES = {
+        "S1": 1,
+        "S3": 3,
+        "S5": 5,
+        "S10": 10,
+        "S15": 15,
+        "S30": 30,
         "M1": 60,
         "M5": 300,
         "M15": 900,
         "M30": 1800,
         "H1": 3600,
+        "H4": 14400,
     }
 
-    def __init__(self, timeframe: str = "M1", zona_horaria: str = "UTC"):
-        if timeframe not in self._TIMEFRAMES:
+    @classmethod
+    def timeframe_to_seconds(cls, timeframe: str | int | float) -> int:
+        """Convierte timeframe flexible a segundos.
+
+        Acepta:
+            - int/float positivos (ya en segundos)
+            - Etiquetas: S3, M1, H1, etc.
+            - Formatos: 3s, 1m, 2h (case-insensitive)
+        """
+        if isinstance(timeframe, (int, float)):
+            segundos = int(timeframe)
+            if segundos <= 0:
+                raise ValueError("Timeframe en segundos debe ser > 0")
+            return segundos
+
+        tf = str(timeframe or "").strip().upper()
+        if not tf:
+            raise ValueError("Timeframe vacío")
+
+        if tf in cls._TIMEFRAMES:
+            return cls._TIMEFRAMES[tf]
+
+        m = re.fullmatch(r"(\d+)\s*([SMH])", tf)
+        if not m:
             raise ValueError(
-                f"Timeframe desconocido '{timeframe}'. Disponibles: {list(self._TIMEFRAMES)}"
+                f"Timeframe desconocido '{timeframe}'. Ejemplos: S15, M1, H1, 3s, 1m"
             )
-        self.timeframe = timeframe
-        self.duracion_segundos = self._TIMEFRAMES[timeframe]
+
+        valor = int(m.group(1))
+        unidad = m.group(2)
+        if valor <= 0:
+            raise ValueError("Timeframe debe ser > 0")
+        if unidad == "S":
+            return valor
+        if unidad == "M":
+            return valor * 60
+        return valor * 3600
+
+    def __init__(self, timeframe: str = "M1", zona_horaria: str = "UTC"):
+        self.timeframe = str(timeframe).upper()
+        self.duracion_segundos = self.timeframe_to_seconds(timeframe)
         self.zona_horaria = ZoneInfo(zona_horaria)
 
     def ahora(self) -> datetime:

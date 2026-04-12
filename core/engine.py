@@ -3,12 +3,21 @@ from datetime import datetime
 from config import config as cfg
 from queue import Queue, Empty
 import threading
+from core.cierres_vela import CierresVela
+from core.vela_sync import VelaSync
 
 class BunkerEngine:
     def __init__(self, ojo_radar, ojo_visual, estrategia):
         self.ojo_radar = ojo_radar
         self.ojo_visual = ojo_visual
         self.estrategia = estrategia
+        timeframe_seg = VelaSync.timeframe_to_seconds(getattr(cfg, "TIMEFRAME", "M1"))
+        self._velas = CierresVela(timeframe_seg=timeframe_seg, max_cierres=50)
+        self.ultimo_color_cierre_vela = None
+        self.ultimo_ohlc_cerrada = None
+        self.ultimo_color_cierre_vela_ocr = None
+        self.ultimo_color_cierre_vela_ws = None
+        self.ultima_fuente_color_vela = None
 
     def esperar_senal(self, pausa_callback=None, esperar_pausa_callback=None,
                      timeout_seg=8.0, ticks_iniciales=None):
@@ -23,6 +32,31 @@ class BunkerEngine:
             p = self.ojo_radar.get_price()
             if p is not None and (not ticks or p != ticks[-1]):
                 ticks.append(p); ticks = ticks[-8:]
+                self.estrategia.registrar_tick(p)
+                vela_cerrada = self._velas.registrar(p)
+                if vela_cerrada is not None:
+                    open_, high, low, close = vela_cerrada
+                    color_ws = self._velas.ultimo_cierre_color
+                    color_ocr = None
+                    if self.ojo_visual is not None:
+                        try:
+                            color_ocr = self.ojo_visual.leer_color_ultima_vela_cerrada()
+                        except Exception:
+                            color_ocr = None
+
+                    # Prioridad solicitada: OCR primero, fallback a cálculo por precios.
+                    if color_ocr in ('GREEN', 'RED', 'NEUTRAL'):
+                        color = color_ocr
+                        self.ultima_fuente_color_vela = 'OCR'
+                    else:
+                        color = color_ws
+                        self.ultima_fuente_color_vela = 'WS'
+
+                    self.ultimo_ohlc_cerrada = vela_cerrada
+                    self.ultimo_color_cierre_vela_ocr = color_ocr
+                    self.ultimo_color_cierre_vela_ws = color_ws
+                    self.ultimo_color_cierre_vela = color
+                    self.estrategia.registrar_cierre_vela(open_, high, low, close, color)
                 senal = self.estrategia.generar_senal(ticks)
                 if senal: return senal, datetime.now().strftime("%H:%M:%S")
             time.sleep(0.01)
@@ -58,3 +92,15 @@ class BunkerEngine:
 
         print("❌ Fallo de sincronización: no se encontró un par OCR en WebSocket tras 5 intentos")
         return False
+
+    def ultimo_cierre_vela(self):
+        """Retorna la última vela cerrada y su color si existe."""
+        if self.ultimo_ohlc_cerrada is None:
+            return None
+        return {
+            "ohlc": self.ultimo_ohlc_cerrada,
+            "color": self.ultimo_color_cierre_vela,
+            "color_ocr": self.ultimo_color_cierre_vela_ocr,
+            "color_ws": self.ultimo_color_cierre_vela_ws,
+            "fuente": self.ultima_fuente_color_vela,
+        }

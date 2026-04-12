@@ -13,7 +13,10 @@ from selenium.webdriver.chrome.service import Service
 class BrowserEye:
     def __init__(self):
         # Configuración para conectar al navegador abierto con remote debugging.
-        debugger_address = os.getenv("ARGOS_DEBUGGER_ADDRESS", "127.0.0.1:9222")
+        debugger_address = os.getenv(
+            "ARGOS_DEBUGGER_ADDRESS",
+            getattr(cfg, "ARGOS_DEBUGGER_ADDRESS", "127.0.0.1:9222"),
+        )
         chrome_options = Options()
         chrome_options.add_experimental_option("debuggerAddress", debugger_address)
         chrome_options.set_capability('goog:loggingPrefs', {'performance': 'ALL'})

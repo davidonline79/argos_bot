@@ -1,6 +1,7 @@
 {
-    "TELEGRAM_TOKEN": "",
-    "TELEGRAM_CHAT_ID": 719364198,
+    "TELEGRAM_TOKEN": "8614329469:AAE0qrPUkB9-39ETmTi7f9a9ZshbqzbdGO4",
+    "TELEGRAM_CHAT_NAME": "POCKET - Asistente IA OTC",
+    "TELEGRAM_CHAT_ID": "all",
     "PAYOUT": 92,
     "ZONA_SALDO": {
         "top": 18,
@@ -450,5 +451,30 @@
     "COORD_ABRIR_LISTA_PARES_DCH": [
         249,
         111
-    ]
+    ],
+    "ZONA_RSI": {
+        "top": 947,
+        "left": 1045,
+        "width": 169,
+        "height": 99
+    },
+    "ZONA_VELA_COLOR": {
+        "top": 61,
+        "left": 1069,
+        "width": 60,
+        "height": 871
+    },
+    "ARGOS_DEBUGGER_ADDRESS": "127.0.0.1:57928",
+    "ZONA_BOTON_OPERACIONES": {
+        "top": 68,
+        "left": 1840,
+        "width": 68,
+        "height": 42
+    },
+    "ZONA_ULTIMA_OPERACION": {
+        "top": 173,
+        "left": 1505,
+        "width": 333,
+        "height": 47
+    }
 }

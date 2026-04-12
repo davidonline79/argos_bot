@@ -26,6 +26,20 @@ class EstrategiaBase(ABC):
         """
         return True, "OK"
 
+    def registrar_tick(self, precio: float) -> None:
+        """Hook llamado por el engine en cada tick nuevo.
+
+        Por defecto no hace nada. Sobreescribir en estrategias que necesiten
+        acumular historia propia (e.g., cierres de vela para RSI).
+        """
+
+    def registrar_cierre_vela(self, open_: float, high: float, low: float,
+                              close: float, color: str) -> None:
+        """Hook llamado al cerrar una vela (M1 por defecto).
+
+        color ∈ {'GREEN', 'RED', 'NEUTRAL'}.
+        """
+
     @property
     def nombre(self) -> str:
         return self.__class__.__name__

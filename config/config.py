@@ -11,7 +11,55 @@ except Exception:
 # --- CONFIGURACIÓN DE TELEGRAM ---
 # Usa variables de entorno para no exponer secretos en el repositorio.
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
-TELEGRAM_CHAT_ID = int(os.getenv("TELEGRAM_CHAT_ID", "719364198"))
+
+# TELEGRAM_CHAT_ID: ID del chat/grupo a escuchar (ej: 719364198 para chat directo, -1001234567890 para grupo)
+# Puede ser un único valor o una lista separada por comas para múltiples grupos
+# Si es "all" o está vacío, escucha de TODOS los chats/grupos donde esté el bot
+_telegram_chat_id_env = os.getenv(
+    "TELEGRAM_CHAT_ID",
+    str(_config_json.get("TELEGRAM_CHAT_ID", "719364198")),
+).strip()
+
+if _telegram_chat_id_env.lower() == "all" or not _telegram_chat_id_env:
+    TELEGRAM_CHAT_ID = None  # Escucha todos
+else:
+    # Parse como lista si tiene comas, sino como single value
+    if "," in _telegram_chat_id_env:
+        TELEGRAM_CHAT_ID = [int(x.strip()) for x in _telegram_chat_id_env.split(",")]
+    else:
+        TELEGRAM_CHAT_ID = int(_telegram_chat_id_env)
+
+# Alternativa: TELEGRAM_CHAT_IDS (más explícito para múltiples)
+# Ej: export TELEGRAM_CHAT_IDS="719364198,-1001234567890,719364199"
+_telegram_chat_ids_env = os.getenv("TELEGRAM_CHAT_IDS", "").strip()
+if _telegram_chat_ids_env:
+    TELEGRAM_CHAT_IDS = [int(x.strip()) for x in _telegram_chat_ids_env.split(",")]
+else:
+    TELEGRAM_CHAT_IDS = None
+
+# Filtro opcional por nombre de chat/grupo de Telegram.
+# Ej: export TELEGRAM_CHAT_NAME="POCKET - Asistente IA OTC"
+TELEGRAM_CHAT_NAME = os.getenv(
+    "TELEGRAM_CHAT_NAME",
+    str(_config_json.get("TELEGRAM_CHAT_NAME", "")),
+).strip() or None
+
+# Alternativa múltiple por nombres separados por coma.
+# Ej: export TELEGRAM_CHAT_NAMES="Grupo A,Grupo B"
+_telegram_chat_names_env = os.getenv(
+    "TELEGRAM_CHAT_NAMES",
+    str(_config_json.get("TELEGRAM_CHAT_NAMES", "")),
+).strip()
+if _telegram_chat_names_env:
+    TELEGRAM_CHAT_NAMES = [x.strip() for x in _telegram_chat_names_env.split(",") if x.strip()]
+else:
+    TELEGRAM_CHAT_NAMES = None
+
+# Dirección del puerto de depuración remota de Chromium (persistida por bootstrap).
+ARGOS_DEBUGGER_ADDRESS = os.getenv(
+    "ARGOS_DEBUGGER_ADDRESS",
+    _config_json.get("ARGOS_DEBUGGER_ADDRESS", "127.0.0.1:9222"),
+)
 
 # --- GESTIÓN DE RIESGO ---
 PAYOUT                 = float(os.getenv("PAYOUT",                 "92"))
@@ -37,9 +85,31 @@ IA_UMBRAL_VETO = float(os.getenv("IA_UMBRAL_VETO", "0.65"))
 
 # --- ESTRATEGIA ---
 ESTRATEGIA = os.getenv("ESTRATEGIA", _config_json.get("ESTRATEGIA", "inercia"))
+RSI_OCR_INTERVALO_SEG = float(os.getenv(
+    "RSI_OCR_INTERVALO_SEG",
+    str(_config_json.get("RSI_OCR_INTERVALO_SEG", 0.20)),
+))
+
+# Parámetros Vortex (calibrables por entorno/config).
+VORTEX_MIN_MOVE_5S = float(os.getenv(
+    "VORTEX_MIN_MOVE_5S",
+    str(_config_json.get("VORTEX_MIN_MOVE_5S", 0.00022)),
+))
+VORTEX_SPIKE_RATIO_MAX = float(os.getenv(
+    "VORTEX_SPIKE_RATIO_MAX",
+    str(_config_json.get("VORTEX_SPIKE_RATIO_MAX", 3.0)),
+))
+# Overrides por par normalizado, p.ej:
+# {
+#   "AUDCAD_OTC": {"min_move_5s": 0.00020, "spike_ratio_max": 3.2},
+#   "CADJPY_OTC": {"min_move_5s": 0.00028}
+# }
+VORTEX_PARAMS_POR_PAR = _config_json.get("VORTEX_PARAMS_POR_PAR", {})
+if not isinstance(VORTEX_PARAMS_POR_PAR, dict):
+    VORTEX_PARAMS_POR_PAR = {}
 
 # --- SINCRONIZACIÓN DE VELAS ---
-TIMEFRAME = os.getenv("TIMEFRAME", _config_json.get("TIMEFRAME", "M1"))  # M1, M5, M15, M30, H1
+TIMEFRAME = os.getenv("TIMEFRAME", _config_json.get("TIMEFRAME", "M1"))  # Ej: M1, S15, 3s, 1m, H1
 ZONA_HORARIA = os.getenv("ZONA_HORARIA", _config_json.get("ZONA_HORARIA", "UTC"))
 
 # --- CONFIGURACIÓN DINÁMICA ---
@@ -54,6 +124,24 @@ ZONA_PAR_BR = [238, 122]
 
 # Zona de lectura del saldo (calibrable con tools/calibrar_zona_saldo.py)
 ZONA_SALDO = _config_json.get('ZONA_SALDO', None)
+
+# Zona OCR del valor RSI en pantalla (calibrable en config.json)
+# Formato: {"top": int, "left": int, "width": int, "height": int}
+ZONA_RSI = _config_json.get('ZONA_RSI', None)
+
+# Zona para detectar color de vela en gráfico (GREEN/RED/NEUTRAL) por visión.
+# Debe cubrir el cuerpo de la vela más reciente.
+ZONA_VELA_COLOR = _config_json.get('ZONA_VELA_COLOR', None)
+
+# Zona para abrir/cerrar panel de "Operaciones" (botón toggle).
+ZONA_BOTON_OPERACIONES = _config_json.get('ZONA_BOTON_OPERACIONES', None)
+# Zona OCR de la fila de la última operación en el panel abierto.
+ZONA_ULTIMA_OPERACION = _config_json.get('ZONA_ULTIMA_OPERACION', None)
+# Probabilidad de revisión humana aleatoria durante descansos [0..1].
+PROB_REVISAR_OPERACIONES_DESCANSO = float(os.getenv(
+    "PROB_REVISAR_OPERACIONES_DESCANSO",
+    str(_config_json.get("PROB_REVISAR_OPERACIONES_DESCANSO", 0.35)),
+))
 
 # --- CAMBIO AUTOMÁTICO DE PAR (cada 2 pérdidas) ---
 # Ventana aleatoria (en minutos) para forzar cambio de par por tiempo.
@@ -115,6 +203,8 @@ PARES_LISTA = _config_json.get(
 
 
 def validar_configuracion():
+    from core.vela_sync import VelaSync
+
     if PAYOUT <= 0 or PAYOUT >= 100:
         raise ValueError("PAYOUT debe estar entre 0 y 100")
 
@@ -135,6 +225,21 @@ def validar_configuracion():
 
     if not (0.0 < IA_UMBRAL_VETO < 1.0):
         raise ValueError("IA_UMBRAL_VETO debe estar entre 0.0 y 1.0")
+
+    if RSI_OCR_INTERVALO_SEG <= 0:
+        raise ValueError("RSI_OCR_INTERVALO_SEG debe ser mayor que 0")
+
+    if VORTEX_MIN_MOVE_5S <= 0:
+        raise ValueError("VORTEX_MIN_MOVE_5S debe ser mayor que 0")
+
+    if VORTEX_SPIKE_RATIO_MAX <= 1.0:
+        raise ValueError("VORTEX_SPIKE_RATIO_MAX debe ser mayor que 1.0")
+
+    if not (0.0 <= PROB_REVISAR_OPERACIONES_DESCANSO <= 1.0):
+        raise ValueError("PROB_REVISAR_OPERACIONES_DESCANSO debe estar entre 0.0 y 1.0")
+
+    # Valida formato de timeframe (S/M/H), incluyendo segundos.
+    VelaSync.timeframe_to_seconds(TIMEFRAME)
 
     if TIEMPO_CAMBIO_PAR_MIN_MIN <= 0 or TIEMPO_CAMBIO_PAR_MAX_MIN <= 0:
         raise ValueError("TIEMPO_CAMBIO_PAR_MIN_MIN/MAX_MIN deben ser mayores que 0")

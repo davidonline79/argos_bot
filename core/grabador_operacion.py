@@ -18,6 +18,7 @@ class GrabadorOperacion:
         self.carpeta_sesion.mkdir(parents=True, exist_ok=True)
         self._proceso = None
         self._archivo_actual = None
+        self._inicio_grabacion_ts = None
         self._lock = threading.Lock()
         print(f"📁 Carpeta de sesión de videos: {self.carpeta_sesion}")
 
@@ -41,6 +42,7 @@ class GrabadorOperacion:
             archivo_path = self.carpeta_sesion / nombre_archivo
 
             self._archivo_actual = archivo_path
+            self._inicio_grabacion_ts = time.time()
 
             # Importar config para obtener zona de grabación
             from config import config as cfg
@@ -106,12 +108,14 @@ class GrabadorOperacion:
         except Exception as exc:
             print(f"❌ Error iniciando ffmpeg: {exc}")
 
-    def detener(self, resultado: str = "?", retraso_post_seg: float = 3.0) -> str:
+    def detener(self, resultado: str = "?", retraso_post_seg: float = 3.0,
+                duracion_total_objetivo_seg: float | None = None) -> str:
         """Detiene grabación después de esperar retraso_post_seg.
 
         Args:
             resultado: W/L/E (se usa para renombrar el archivo)
-            retraso_post_seg: Segundos DESPUÉS de detención antes de parar (default 3s)
+            retraso_post_seg: Segundos extra post-operación si no se define objetivo total
+            duracion_total_objetivo_seg: Duración TOTAL objetivo del video desde iniciar()
 
         Returns:
             Ruta completa del archivo grabado
@@ -120,8 +124,14 @@ class GrabadorOperacion:
             if self._proceso is None:
                 return ""
 
-            # Esperar retraso post
-            time.sleep(retraso_post_seg)
+            # Espera exacta para cumplir duración total objetivo cuando se especifica.
+            if duracion_total_objetivo_seg is not None and self._inicio_grabacion_ts is not None:
+                transcurrido = time.time() - self._inicio_grabacion_ts
+                restante = float(duracion_total_objetivo_seg) - float(transcurrido)
+                if restante > 0:
+                    time.sleep(restante)
+            else:
+                time.sleep(retraso_post_seg)
 
             # Detener ffmpeg
             try:
@@ -135,6 +145,7 @@ class GrabadorOperacion:
             archivo_actual = self._archivo_actual
             self._proceso = None
             self._archivo_actual = None
+            self._inicio_grabacion_ts = None
 
             # Renombrar para incluir resultado
             if archivo_actual and archivo_actual.exists():

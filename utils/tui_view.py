@@ -6,7 +6,7 @@ from config import config as cfg #
 class TUIView:
     _render_lock = threading.Lock()
     _ultimo_render_ts = 0.0
-    _min_intervalo_render = 0.35
+    _min_intervalo_render = 1.0
 
     @staticmethod
     def _fmt_money(valor):
@@ -20,7 +20,7 @@ class TUIView:
 
     @staticmethod
     def render(fase, ticks_len, gestor, saldo_ini, inicio, historial, stake=0, pw=0, pl=0,
-               estado_operativo=""):
+               estado_operativo="", estrategia_actual=""):
         ahora = time.time()
         if (ahora - TUIView._ultimo_render_ts) < TUIView._min_intervalo_render:
             return
@@ -32,6 +32,7 @@ class TUIView:
         saldo_ini_txt = TUIView._fmt_money(saldo_ini)
         saldo_txt = TUIView._fmt_money(gestor.caja_actual)
         stake_txt = TUIView._fmt_money(stake) if stake > 0 else "0"
+        estrategia_txt = (estrategia_actual or "-")[:20]
 
         lineas = [
             "╔" + "═"*62 + "╗",
@@ -39,7 +40,7 @@ class TUIView:
             "╠" + "═"*30 + "╦" + "═"*31 + "╣",
             f"║ ⏱️  TIEMPO: {tiempo:<18} ║ 🏦 SALDO: ${saldo_txt:<16} ║",
             f"║ 💵 SALDO INICIAL: ${saldo_ini_txt:<10} ║ 📊 P/L: {perc:>+8.2f}% ({profit:>+7.2f}$) ║",
-            f"║ 🔄 VUELTA: {gestor.num_vuelta:<18} ║ {' ':<31} ║",
+            f"║ 🔄 VUELTA: {gestor.num_vuelta:<18} ║ 🧠 ESTRATEGIA: {estrategia_txt:<17} ║",
             f"║ 🎯 MARCADOR: {gestor.historial.count('W')}W - {gestor.historial.count('L')}L {' ':<12} ║ 📈 ACTIVO: {cfg.ACTIVO_ID:<16} ║",
             "╠" + "═"*30 + "╩" + "═"*31 + "╣",
             f"║ 📡 MERCADO: {fase:<14} | Ticks: {ticks_len:>3}/300 {' ':<21} ║",

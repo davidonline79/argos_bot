@@ -59,6 +59,50 @@ class ResultadoValidator:
             time.sleep(pausa)
         return ultimo
 
+    def _validar_manual_desde_panel_operaciones(self, intentos: int = 2) -> str | None:
+        """Fallback manual: abre panel de operaciones y estima W/L/E por OCR.
+
+        Returns:
+            'W' | 'L' | 'E' si pudo estimar, o None si no hubo lectura confiable.
+        """
+        if not self.mano or not self.ojo_visual:
+            return None
+        if not hasattr(self.mano, 'toggle_panel_operaciones'):
+            return None
+        if not hasattr(self.ojo_visual, 'leer_ultima_operacion_historial'):
+            return None
+
+        for _ in range(max(1, int(intentos))):
+            abierto = False
+            try:
+                abierto = bool(self.mano.toggle_panel_operaciones())
+                if not abierto:
+                    continue
+
+                time.sleep(0.45)
+                info = self.ojo_visual.leer_ultima_operacion_historial()
+                if not info:
+                    time.sleep(0.25)
+                    info = self.ojo_visual.leer_ultima_operacion_historial()
+
+                estado = (info or {}).get('estado_estimado')
+                if estado in ('W', 'L', 'E'):
+                    texto = ((info or {}).get('texto') or '').replace('\n', ' | ')
+                    print(f"🧾 Fallback manual panel: resultado={estado} | {texto}")
+                    return estado
+            except Exception as exc:
+                print(f"⚠️ Fallback panel falló: {exc}")
+            finally:
+                if abierto:
+                    try:
+                        self.mano.toggle_panel_operaciones()
+                    except Exception:
+                        pass
+
+            time.sleep(0.2)
+
+        return None
+
     def leer_saldo_actual(self, intentos=8, pausa=0.2, saldo_referencia=None, stake=None):
         """Lectura pública de saldo para reconciliación externa."""
         return self._leer_saldo_con_reintentos(
@@ -85,7 +129,11 @@ class ResultadoValidator:
         # 1. Leer saldo ANTES (muy confiable, con muchos intentos)
         saldo_antes = self._leer_saldo_con_reintentos(intentos=10, pausa=0.25)
         if saldo_antes is None:
-            print("⚠️ No se pudo leer saldo inicial - marcando EMPATE técnico (E)")
+            print("⚠️ No se pudo leer saldo inicial. Intentando verificación manual en panel...")
+            manual = self._validar_manual_desde_panel_operaciones(intentos=2)
+            if manual in ('W', 'L', 'E'):
+                return manual
+            print("⚠️ Sin saldo inicial y sin lectura manual confiable - marcando EMPATE técnico (E)")
             return 'E'
 
         print(f"💰 Saldo ANTES: ${saldo_antes:.2f}")
@@ -176,7 +224,59 @@ class ResultadoValidator:
                     saldo_confirmado = saldo_final
 
         if saldo_confirmado is None:
-            print("\n⚠️ No se confirmó cambio de saldo final - marcando EMPATE técnico (E)")
+            # Reconciliación extendida: algunos brokers actualizan saldo con retraso.
+            ventana_extra = min(20.0, max(8.0, presupuesto_total * 0.6))
+            print(f"\n🧭 Reconciliación extendida de saldo ({ventana_extra:.1f}s)...")
+            t_extra = time.time()
+            candidatos = []
+
+            while (time.time() - t_extra) < ventana_extra:
+                # 1) Intento normal (con plausibilidad por stake)
+                lectura = self._leer_saldo_con_reintentos(
+                    intentos=4,
+                    pausa=0.15,
+                    saldo_referencia=saldo_antes,
+                    stake=stake,
+                )
+
+                # 2) Fallback tolerante si OCR insiste en valores no plausibles
+                if lectura is None:
+                    lectura = self._leer_saldo_con_reintentos(
+                        intentos=3,
+                        pausa=0.12,
+                        saldo_referencia=saldo_antes,
+                        stake=None,
+                    )
+
+                if lectura is None:
+                    time.sleep(0.12)
+                    continue
+
+                delta = float(lectura) - float(saldo_antes)
+                if abs(delta) <= tolerancia_cambio:
+                    time.sleep(0.12)
+                    continue
+
+                candidatos.append(float(lectura))
+
+                # Confirmación por estabilidad de dos lecturas cercanas
+                if len(candidatos) >= 2 and abs(candidatos[-1] - candidatos[-2]) <= 0.03:
+                    saldo_confirmado = candidatos[-1]
+                    break
+
+                time.sleep(0.12)
+
+            # Si no hubo confirmación estricta, usar mediana robusta de candidatos
+            if saldo_confirmado is None and candidatos:
+                candidatos.sort()
+                saldo_confirmado = candidatos[len(candidatos) // 2]
+
+        if saldo_confirmado is None:
+            print("\n⚠️ No se confirmó cambio de saldo final. Intentando verificación manual en panel...")
+            manual = self._validar_manual_desde_panel_operaciones(intentos=2)
+            if manual in ('W', 'L', 'E'):
+                return manual
+            print("⚠️ Sin lectura manual confiable - marcando EMPATE técnico (E)")
             return 'E'
 
         print(f"\n💰 Saldo DESPUÉS: ${saldo_confirmado:.2f}")

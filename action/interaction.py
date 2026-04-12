@@ -110,6 +110,99 @@ class CyborgHand:
         return True
 
     @staticmethod
+    def _normalizar_texto_par(texto: str | None) -> str:
+        if not texto:
+            return ""
+        limpio = str(texto).upper().replace('/', '').replace(' ', '').replace('_', '').replace('-', '')
+        return limpio
+
+    def _texto_busqueda_par(self, texto_par: str) -> str:
+        """Convierte IDs tipo AUDCAD_otc en texto de búsqueda usable en UI."""
+        normalizado = self._normalizar_texto_par(texto_par)
+        if normalizado.endswith('OTC'):
+            return normalizado[:-3]
+        return normalizado[:6] if len(normalizado) >= 6 else normalizado
+
+    def _coincide_objetivo_par(self, nombre_ocr: str | None, objetivo: str) -> bool:
+        nombre_norm = self._normalizar_texto_par(nombre_ocr)
+        objetivo_norm = self._normalizar_texto_par(objetivo)
+        if not nombre_norm or not objetivo_norm:
+            return False
+
+        base_obj = objetivo_norm[:6]
+        base_nom = nombre_norm[:6]
+        objetivo_otc = objetivo_norm.endswith('OTC')
+        nombre_otc = nombre_norm.endswith('OTC')
+
+        if base_obj != base_nom:
+            return False
+        if objetivo_otc and not nombre_otc:
+            return False
+        return True
+
+    def seleccionar_par_por_nombre(self, ojo_visual, texto_par: str,
+                                   payout_minimo: float | None = None) -> bool:
+        """Busca un par por texto y hace clic en la coincidencia detectada por OCR.
+
+        Args:
+            ojo_visual:     Instancia de AssetVerifier para leer OCR.
+            texto_par:      Nombre o ID del par (ej. AUDCAD, USDCOP-OTC).
+            payout_minimo:  Si se indica, descarta candidatos con pago menor.
+        """
+        if not texto_par or ojo_visual is None:
+            return False
+
+        texto_busqueda = self._texto_busqueda_par(texto_par)
+        if not texto_busqueda:
+            return False
+        if not self.buscar_par_en_lista(texto_busqueda):
+            return False
+
+        seleccionado = False
+        try:
+            candidatos = []
+            for i, entrada in enumerate(cfg.PARES_LISTA):
+                zona_ocr      = entrada.get('zona_ocr')
+                zona_ocr_pago = entrada.get('zona_ocr_pago')
+                if not zona_ocr:
+                    continue
+
+                nombre = ojo_visual.leer_par_en_posicion_lista(zona_ocr)
+                if not self._coincide_objetivo_par(nombre, texto_par):
+                    continue
+
+                pago = ojo_visual.leer_pago_en_posicion_lista(zona_ocr_pago) if zona_ocr_pago else None
+
+                if payout_minimo is not None and (pago is None or pago < payout_minimo):
+                    continue
+
+                candidatos.append({
+                    'indice': i,
+                    'coord': entrada.get('coord'),
+                    'zona_click': entrada.get('zona_click'),
+                    'nombre': nombre,
+                    'pago': pago,
+                })
+
+            if not candidatos:
+                return False
+
+            elegido = candidatos[0]
+            seleccionado = self.click_en_par(elegido)
+
+            # Actualizar payout en cfg si se leyó por OCR, para que Masaniello lo use.
+            if seleccionado:
+                pago_real = elegido.get('pago')
+                if pago_real is not None:
+                    cfg.PAYOUT = pago_real
+
+            return seleccionado
+        finally:
+            # Si no se hizo click_en_par exitoso, asegura cerrar desplegable.
+            if not seleccionado:
+                self.cerrar_lista_pares()
+
+    @staticmethod
     def _normalizar_tiempo_label(label: str) -> str:
         return (label or '').replace(' ', '').upper()
 
@@ -275,3 +368,10 @@ class CyborgHand:
         self._mover_y_click_humanizado(x, y)
         time.sleep(random.uniform(0.35, 0.55))
         return True
+
+    def toggle_panel_operaciones(self) -> bool:
+        """Abre/cierra el panel de Operaciones usando su botón toggle."""
+        ok = self._click_aleatorio_en_zona(getattr(cfg, 'ZONA_BOTON_OPERACIONES', None))
+        if ok:
+            time.sleep(random.uniform(0.25, 0.5))
+        return ok

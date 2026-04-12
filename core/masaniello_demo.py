@@ -1,7 +1,7 @@
 import math
 
 class MasanielloNormal:
-    def __init__(self, caja_inicial, payout=92):
+    def __init__(self, caja_inicial, payout=92, totales: int = 11, objetivo: int = 3):
         self.caja_inicial = float(caja_inicial)
         self.caja_actual = self.caja_inicial
 
@@ -9,13 +9,22 @@ class MasanielloNormal:
             raise ValueError("caja_inicial debe ser mayor que 0")
         if payout <= 0 or payout >= 100:
             raise ValueError("payout debe estar entre 0 y 100")
+
+        totales = int(totales)
+        objetivo = int(objetivo)
+        if totales <= 0:
+            raise ValueError("totales debe ser mayor que 0")
+        if objetivo <= 0:
+            raise ValueError("objetivo debe ser mayor que 0")
+        if objetivo > totales:
+            raise ValueError("objetivo no puede ser mayor que totales")
         
         self.payout_rate = payout / 100.0
         self.Q = 1.0 + self.payout_rate 
         self.p = 1.0 / self.Q            
         
-        self.totales = 11
-        self.objetivo = 3
+        self.totales = totales
+        self.objetivo = objetivo
         
         self.historial = []
         self.num_vuelta = 1

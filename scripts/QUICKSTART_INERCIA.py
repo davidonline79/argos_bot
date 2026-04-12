@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-QUICK START: Cómo usar la estrategia SPEED en main.py
+QUICK START: Cómo usar estrategias en main.py
 
 La arquitectura de ArgosBot soporta estrategias pluggables.
-Cambiar entre estrategias es tan simple como setear una variable de entorno.
+Actualmente Inercia está configurada como estrategia activa.
 """
 
 import os
@@ -30,18 +30,18 @@ def main():
     print(f"\n📍 ESTRATEGIA CONFIGURADA ACTUALMENTE: {ESTRATEGIA.upper()}")
     
     print("\n" + "=" * 70)
-    print("OPCIÓN 1: USAR SPEED EN LA PRÓXIMA EJECUCIÓN")
+    print("OPCIÓN 1: USAR INERCIA EN LA PRÓXIMA EJECUCIÓN")
     print("=" * 70)
     
     print("""
     En tu terminal:
     
-    $ export ESTRATEGIA=speed
+    $ export ESTRATEGIA=inercia
     $ python main.py
     
     O en una sola línea:
     
-    $ ESTRATEGIA=speed python main.py
+    $ ESTRATEGIA=inercia python main.py
     """)
     
     print("\n" + "=" * 70)
@@ -53,55 +53,41 @@ def main():
     
     Agrega o modifica:
     {
-        "ESTRATEGIA": "speed",
+        "ESTRATEGIA": "inercia",
         ...
     }
     
-    Entonces la próxima vez que ejecutes main.py, usará Speed por defecto.
+    Entonces la próxima vez que ejecutes main.py, usará Inercia por defecto.
     """)
     
     print("\n" + "=" * 70)
-    print("¿QUÉ ES LA ESTRATEGIA SPEED?")
+    print("¿QUÉ ES LA ESTRATEGIA INERCIA?")
     print("=" * 70)
     
     print("""
-    Speed detecta cambios de tendencia y genera señales cuando:
+    Inercia sigue el impulso de los últimos ticks y genera señales cuando:
     
-    1️⃣  Zig Zag detecta un vértice (pico/valle)
-         • Configuración: 5% mínimo, 6% máximo, 3 ticks
+    1️⃣  Existe tendencia previa en los ticks recientes
     
-    2️⃣  RSI confirma extremo
-         • PICO (CALL):  RSI > 70 (sobrecompra)
-         • VALLE (PUT):  RSI < 30 (sobreventa)
+        2️⃣  Los 2 últimos movimientos mantienen esa inercia
+            • CALL si los dos últimos ticks suben
+            • PUT si los dos últimos ticks bajan
     
-    3️⃣  Candle siguiente valida el color
-         • CALL requiere candle ROJO (close < open)
-         • PUT requiere candle VERDE (close > open)
+    3️⃣  Opcionalmente, se aplica veto por tendencia fuerte (si hay >=100 ticks)
     
-    Parámetros configurables en core/estrategias/speed.py:
-        • ZIG_ZAG_MIN_PERCENT = 5
-        • ZIG_ZAG_MAX_PERCENT = 6
-        • ZIG_ZAG_MIN_TICKS = 3
-        • RSI_PERIODO = 14
-        • RSI_SOBRECOMPRA = 70
-        • RSI_SOBREVENTA = 30
+    Parámetros configurables en core/estrategias/inercia.py:
+        • ticks_necesarios
+        • ventana_tendencia
     """)
     
     print("\n" + "=" * 70)
-    print("COMPARACIÓN RÁPIDA")
+    print("ESTRATEGIA ACTUAL")
     print("=" * 70)
     
     print("""
-    ┌─────────────┬──────────────────┬──────────────────┐
-    │ Aspecto     │ Inercia          │ Speed            │
-    ├─────────────┼──────────────────┼──────────────────┤
-    │ Indicador   │ Tendencia + 2t   │ Zig Zag + RSI    │
-    │ Base        │ Confirmación     │ Vértices         │
-    │ RSI         │ No               │ Sí (14-período)  │
-    │ Velocidad   │ Medio            │ Rápido           │
-    │ Complejidad │ Simple           │ Intermedia       │
-    │ Volatilidad │ Adaptativa       │ Volatility check │
-    └─────────────┴──────────────────┴──────────────────┘
+    Inercia es la estrategia principal registrada en el selector.
+    Si agregas nuevas estrategias, aparecerán automáticamente
+    al registrarlas en core/estrategias/__init__.py.
     """)
     
     print("\n" + "=" * 70)
@@ -109,7 +95,7 @@ def main():
     print("=" * 70)
     
     print("""
-    Speed usa core/technical_indicators.py:
+    Indicadores disponibles en core/technical_indicators.py:
     
     $ python -c "
     import sys
@@ -130,9 +116,9 @@ def main():
     print("=" * 70)
     
     print("""
-    Tests de EstrategiaSpeed:
-    
-    $ python -m pytest tests/test_estrategia_speed.py -v
+    Tests de estrategia Inercia:
+
+    $ python -m pytest tests/test_core_strategy.py -v
     
     Todos los tests (sin operaciones interactivas):
     
@@ -146,17 +132,17 @@ def main():
     print("=" * 70)
     
     print("""
-    1. Prueba Speed:
-       $ ESTRATEGIA=speed python main.py
+     1. Prueba Inercia:
+         $ ESTRATEGIA=inercia python main.py
     
     2. Ajusta parámetros si es necesario:
-       • Edita core/estrategias/speed.py
+    • Edita core/estrategias/inercia.py
        • O crea una nueva: core/estrategias/mi_estrategia.py
     
     3. Monitorea en vivo:
-       El bot usará Speed y ejecutará operaciones según sus señales
+         El bot usará Inercia y ejecutará operaciones según sus señales
     
-    4. Vuelve a Inercia si es necesario:
+     4. Mantén Inercia como baseline:
        $ ESTRATEGIA=inercia python main.py
     """)
     

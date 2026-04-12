@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Demo: Carga de estrategias usando el sistema pluggable.
-Muestra cómo cambiar entre Inercia y Speed con una simple variable de entorno.
+Configurado para trabajar con Inercia como estrategia activa.
 """
 
 import os
@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Setear la estrategia antes de importar main
-os.environ['ESTRATEGIA'] = 'speed'
+os.environ['ESTRATEGIA'] = 'inercia'
 
 from core.estrategias import cargar_estrategia, estrategias_disponibles
 from core.technical_indicators import TechnicalIndicators
@@ -41,60 +41,43 @@ def demo_carga_dinamica():
     print(f"    Nombre: {inercia.nombre}")
     print(f"    Tipo: {type(inercia).__name__}")
     
-    # Cargar Speed
-    print("\n[2] Cargando SPEED:")
-    speed = cargar_estrategia("speed")
-    print(f"    Nombre: {speed.nombre}")
-    print(f"    Tipo: {type(speed).__name__}")
-    print(f"    RSI período: {speed.RSI_PERIODO}")
-    print(f"    Zig Zag: {speed.ZIG_ZAG_MIN_PERCENT}%-{speed.ZIG_ZAG_MAX_PERCENT}%")
-    
     print()
 
 
 def demo_signal_generation():
-    """Demuestra generación de señales con Speed."""
+    """Demuestra generación de señales con Inercia."""
     print("=" * 60)
-    print("GENERACIÓN DE SEÑALES CON SPEED")
+    print("GENERACIÓN DE SEÑALES CON INERCIA")
     print("=" * 60)
     
-    speed = cargar_estrategia("speed")
-    
-    # Escenario 1: Tendencia alcista fuerte (should detect CALL)
-    print("\n[Test 1] Tendencia alcista fuerte (espera CALL):")
+    inercia = cargar_estrategia("inercia")
+
+    # Escenario 1: Tendencia alcista con inercia final al alza
+    print("\n[Test 1] Tendencia alcista (espera CALL o None):")
     ticks_bullish = []
-    for i in range(10):
-        ticks_bullish.append({'c': 100.0 - (i * 1.0)})  # Baja
-    for i in range(15):
-        ticks_bullish.append({'c': 90.0 + (i * 2.0)})   # Sube fuerte
-    
-    senal = speed.generar_senal(ticks_bullish)
+    ticks_bullish.extend([100.0 + i * 0.4 for i in range(20)])
+    ticks_bullish.extend([108.0, 108.6])
+
+    senal = inercia.generar_senal(ticks_bullish)
     print(f"    Señal generada: {senal}")
-    
-    # Validar con un candle rojo (esperado para CALL)
-    if senal == 'CALL':
-        ticks_bullish[-1]['o'] = ticks_bullish[-1]['c'] + 1.0  # Forzar RED
-        valida, motivo = speed.validar_senal(senal, ticks_bullish)
-        print(f"    Validación CALL: {valida} ({motivo})")
-    
-    # Escenario 2: Tendencia bajista fuerte (should detect PUT)
-    print("\n[Test 2] Tendencia bajista fuerte (espera PUT):")
+
+    if senal in ('CALL', 'PUT'):
+        valida, motivo = inercia.validar_senal(senal, ticks_bullish)
+        print(f"    Validación {senal}: {valida} ({motivo})")
+
+    # Escenario 2: Tendencia bajista con inercia final a la baja
+    print("\n[Test 2] Tendencia bajista (espera PUT o None):")
     ticks_bearish = []
-    for i in range(10):
-        ticks_bearish.append({'c': 100.0 + (i * 1.0)})  # Sube
-    for i in range(15):
-        ticks_bearish.append({'c': 110.0 - (i * 2.0)})  # Baja fuerte
-    
-    # Reset para limpiar el estado anterior
-    speed_fresh = cargar_estrategia("speed")
-    senal = speed_fresh.generar_senal(ticks_bearish)
+    ticks_bearish.extend([120.0 - i * 0.5 for i in range(20)])
+    ticks_bearish.extend([109.7, 109.0])
+
+    inercia_fresh = cargar_estrategia("inercia")
+    senal = inercia_fresh.generar_senal(ticks_bearish)
     print(f"    Señal generada: {senal}")
-    
-    # Validar con un candle verde (esperado para PUT)
-    if senal == 'PUT':
-        ticks_bearish[-1]['o'] = ticks_bearish[-1]['c'] - 1.0  # Forzar GREEN
-        valida, motivo = speed_fresh.validar_senal(senal, ticks_bearish)
-        print(f"    Validación PUT: {valida} ({motivo})")
+
+    if senal in ('CALL', 'PUT'):
+        valida, motivo = inercia_fresh.validar_senal(senal, ticks_bearish)
+        print(f"    Validación {senal}: {valida} ({motivo})")
     
     print()
 
@@ -102,7 +85,7 @@ def demo_signal_generation():
 def demo_indicators():
     """Demuestra indicadores técnicos."""
     print("=" * 60)
-    print("INDICADORES TÉCNICOS (SPEED usa estos)")
+    print("INDICADORES TÉCNICOS")
     print("=" * 60)
     
     # Crear datos de prueba con tendencia clara
@@ -169,15 +152,11 @@ if __name__ == "__main__":
         print("=" * 60)
         print()
         print("Próximos pasos:")
-        print("  1. Para integrar Speed en main.py:")
-        print("     export ESTRATEGIA=speed")
-        print("     python main.py")
-        print()
-        print("  2. Para cambiar a Inercia:")
+        print("  1. Ejecutar el bot con Inercia:")
         print("     export ESTRATEGIA=inercia")
         print("     python main.py")
         print()
-        print("  3. Para crear una nueva estrategia:")
+        print("  2. Para crear una nueva estrategia:")
         print("     - crear core/estrategias/mi_estrategia.py")
         print("     - heredar de EstrategiaBase")
         print("     - registrar en core/estrategias/__init__.py")

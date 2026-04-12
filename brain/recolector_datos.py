@@ -8,10 +8,12 @@ from brain.features import CABECERA_DATASET_IA
 class RecolectorIA:
     def __init__(self):
         hoy = datetime.now().strftime('%Y%m%d')
+        base_dir = os.path.join("data")
+        os.makedirs(base_dir, exist_ok=True)
         # CSV de ticks crudos: auditoría + replay de sesión
-        self.archivo = f"dataset_argos_{hoy}.csv"
+        self.archivo = os.path.join(base_dir, f"dataset_argos_{hoy}.csv")
         # CSV de features procesadas: entrenamiento del modelo IA
-        self.archivo_features = f"dataset_argos_features_{hoy}.csv"
+        self.archivo_features = os.path.join(base_dir, f"dataset_argos_features_{hoy}.csv")
         self._preparar_csv()
 
     def _preparar_csv(self):

@@ -40,7 +40,7 @@ except ImportError as e:
 from brain.features import NOMBRES_FEATURES
 
 # ── Constantes ─────────────────────────────────────────────────────────────────
-DATASET_GLOB  = "dataset_argos_features_*.csv"
+DATASET_GLOB  = os.path.join("data", "dataset_argos_features_*.csv")
 MODEL_PATH    = os.path.join(os.path.dirname(__file__), "model_veto.pkl")
 FEATURE_COLS  = NOMBRES_FEATURES + ["direccion_enc"]   # 21 entradas al modelo
 SEED          = 42

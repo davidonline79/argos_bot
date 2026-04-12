@@ -176,7 +176,8 @@ class CapturaEngine:
                             inicio_sesion, historial_vueltas,
                             stake_inicial=None, primer_disparo=False,
                             pausa_callback=None, esperar_pausa_callback=None,
-                            estado_operativo="", modo_directo_ws=False):
+                            estado_operativo="", modo_directo_ws=False,
+                            estrategia_actual=""):
         """Captura ticks con análisis en paralelo sin bloquear.
 
         Aprovecha el hilo de análisis que corre en background.
@@ -228,6 +229,7 @@ class CapturaEngine:
                     inicio_sesion, historial_vueltas,
                     stake=stake_show, pw=pw, pl=pl,
                     estado_operativo=estado_operativo,
+                    estrategia_actual=estrategia_actual,
                 )
 
             if fase in ["TENDENCIA", "ESTABLE"]:

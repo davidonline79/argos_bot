@@ -33,7 +33,10 @@ class OperacionPipeline:
         # Grabador de operaciones (opcional)
         self.grabador = GrabadorOperacion(carpeta_salida=cfg.CARPETA_VIDEOS) if cfg.GRABAR_OPERACIONES else None
 
-    def ejecutar(self, senal, stake, ticks, gestor, registro_vuelta):
+    def ejecutar(self, senal, stake, ticks, gestor, registro_vuelta,
+                 espera_minima_seg_override: float | None = None,
+                 max_intentos_seg_override: float | None = None,
+                 duracion_operacion_seg_override: float | None = None):
         """Ejecuta el ciclo completo de una operación.
 
         Args:
@@ -83,8 +86,16 @@ class OperacionPipeline:
         res = self.resultado_validator.validar(
             senal,
             stake,
-            max_intentos=cfg.RESULTADO_TIMEOUT_SEG,
-            espera_minima_seg=cfg.RESULTADO_ESPERA_MINIMA_SEG,
+            max_intentos=(
+                max_intentos_seg_override
+                if max_intentos_seg_override is not None
+                else cfg.RESULTADO_TIMEOUT_SEG
+            ),
+            espera_minima_seg=(
+                espera_minima_seg_override
+                if espera_minima_seg_override is not None
+                else cfg.RESULTADO_ESPERA_MINIMA_SEG
+            ),
             on_disparo=_iniciar_grabacion_post_disparo,
         )
         
@@ -96,9 +107,17 @@ class OperacionPipeline:
             stake=stake,
         )
 
-        # Detener grabación (3s después de cerrada la operación)
+        # Detener grabación con duración total objetivo = operación + 5s.
         if self.grabador:
-            self.grabador.detener(resultado=res, retraso_post_seg=cfg.GRABAR_RETRASO_SEG)
+            duracion_total_objetivo = None
+            if duracion_operacion_seg_override is not None:
+                duracion_total_objetivo = max(1.0, float(duracion_operacion_seg_override) + 5.0)
+
+            self.grabador.detener(
+                resultado=res,
+                retraso_post_seg=cfg.GRABAR_RETRASO_SEG,
+                duracion_total_objetivo_seg=duracion_total_objetivo,
+            )
 
         # 6. Guardar datos de entrenamiento
         res_efectivo = gestor.registrar_resultado(res, float(f"{stake:.2f}"), saldo_real=saldo_real)

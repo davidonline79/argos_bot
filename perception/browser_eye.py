@@ -18,10 +18,18 @@ class BrowserEye:
         self.debugger_address = debugger_address
         self.ws_url = None
         self.ws = None
+        self.activo_esperado = cfg.ACTIVO_ID
+        self.ultimo_precio = None
+        self.activos_ws_vistos = set()
         
+        self.conectar()
+
+    def conectar(self):
+        if self.ws:
+            return
         try:
             # Obtener el websocket debugger url
-            r = requests.get(f"http://{debugger_address}/json")
+            r = requests.get(f"http://{self.debugger_address}/json")
             r.raise_for_status()
             tabs = r.json()
             
@@ -39,13 +47,17 @@ class BrowserEye:
             
             # Habilitar interceptación de Network sin usar webdriver
             self.ws.send(json.dumps({"id": 1, "method": "Network.enable"}))
-            
-            self.activo_esperado = cfg.ACTIVO_ID
-            self.ultimo_precio = None
-            self.activos_ws_vistos = set()
         except Exception as e:
             print(f"❌ Error de conexión: ¿Está el navegador en {self.debugger_address}? {e}")
             raise
+
+    def desconectar(self):
+        if self.ws:
+            try:
+                self.ws.close()
+            except:
+                pass
+            self.ws = None
 
     def _normalizar_activo(self, texto):
         if not texto:
@@ -85,14 +97,25 @@ class BrowserEye:
         self.activos_ws_vistos.update(vistos)
 
     def _recibir_logs_network(self):
+        """Descarga mensajes network acumulados del buffer WS usando websocket-client."""
         logs = []
+        if not self.ws:
+            return logs
         try:
             while True:
                 msg = self.ws.recv()
                 data = json.loads(msg)
-                logs.append(data)
-        except (websocket.WebSocketTimeoutException, websocket.WebSocketConnectionClosedException):
+                if data.get("method") == "Network.webSocketFrameReceived":
+                    logs.append(data)
+        except websocket.WebSocketTimeoutException:
+            pass  # timeout esperado
+        except websocket.WebSocketConnectionClosedException:
+            self.ws = None # desconexion remota inesperada
             pass
+        except OSError:
+            self.ws = None # error de red
+            pass
+        
         return logs
 
     def confirmar_activo_en_websocket(self, activo, ventana_seg=1.0):

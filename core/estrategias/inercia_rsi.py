@@ -35,6 +35,7 @@ class EstrategiaInerciRSI(EstrategiaInercia):
         self._ultimo_estado_rsi_visual = None
         self._ultimo_estado_rsi_ts = 0.0
         self._ultimo_color_cierre_vela = None
+        self._rsi_extremo_desde_ts = 0.0
 
     def _estado_rsi_visual_cacheado(self):
         """Lee RSI visual con rate-limit para reducir coste por iteración."""
@@ -63,6 +64,44 @@ class EstrategiaInerciRSI(EstrategiaInercia):
                               close: float, color: str) -> None:
         """Memoriza el color de la última vela cerrada (GREEN/RED/NEUTRAL)."""
         self._ultimo_color_cierre_vela = color
+
+    def _evaluar_riesgo_rsi(self) -> bool:
+        """Devuelve True si el RSI se encuentra en zona de sobrecompra o sobreventa."""
+        if self._usar_ocr_rsi and self._ojo_visual is not None:
+            estado = self._estado_rsi_visual_cacheado()
+            if estado in ("OVERBOUGHT", "OVERSOLD"):
+                return True
+            if estado == "NEUTRAL":
+                return False
+
+        rsi_val = None
+        if self._usar_ocr_rsi and self._ojo_visual is not None:
+            try:
+                rsi_val = self._ojo_visual.leer_rsi_pantalla()
+            except Exception:
+                pass
+
+        if rsi_val is None:
+            rsi_val = TechnicalIndicators.rsi(self._cierres_vela.cierres, self.RSI_PERIODO)
+
+        if rsi_val is not None:
+            return rsi_val >= self.RSI_SOBRECOMPRA or rsi_val <= self.RSI_SOBREVENTA
+        return False
+
+    def generar_senal(self, ticks: list) -> str | None:
+        # 1) Verificamos si llevamos más de 15s atascados en riesgo extremo.
+        if self._evaluar_riesgo_rsi():
+            ahora = time.time()
+            if self._rsi_extremo_desde_ts == 0.0:
+                self._rsi_extremo_desde_ts = ahora
+            elif (ahora - self._rsi_extremo_desde_ts) > 15.0:
+                self._rsi_extremo_desde_ts = 0.0
+                return "ROTAR_PAR"
+        else:
+            self._rsi_extremo_desde_ts = 0.0
+
+        # Si no hay estancamiento, la estrategia base genera sus CALL/PUT normales
+        return super().generar_senal(ticks)
 
     def validar_senal(self, senal: str, ticks: list) -> tuple[bool, str]:
         """Veto RSI (sobre cierres M1) primero, luego delega en Inercia."""

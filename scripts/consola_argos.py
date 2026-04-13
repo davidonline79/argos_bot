@@ -22,7 +22,7 @@ from core.estrategias import estrategias_disponibles
 
 
 class ArgosControlConsole:
-    POLL_MS = 700
+    POLL_MS = 333
     STALE_STATE_SEC = 20
 
     def __init__(self):
@@ -210,6 +210,13 @@ class ArgosControlConsole:
             messagebox.showinfo("Argos Control", "El bot ya está activo.")
             return
 
+        from utils.control_bridge import COMMAND_FILE
+        try:
+            if os.path.exists(COMMAND_FILE):
+                os.remove(COMMAND_FILE)
+        except Exception:
+            pass
+
         env = os.environ.copy()
         env["ARGOS_USE_CONTROL_CONSOLE"] = "1"
         env["ARGOS_STRATEGY_OVERRIDE"] = self.strategy_var.get().strip().lower()
@@ -353,9 +360,10 @@ class ArgosControlConsole:
 
         browser_info = obtener_navegador_debug_activo(silencioso=True)
         if browser_info:
-            browser_status = f"Navegador: activo ({browser_info.get('debugger_address', '-')})"
+            ws_estado = "🟢 Activo (Conectado)" if effective_state.get("ws_conectado") else "🔴 Desconectado"
+            browser_status = f"Navegador: ABIERTO | WebSocket: {ws_estado} | Port: {browser_info.get('debugger_address', '-')}"
         else:
-            browser_status = "Navegador: inactivo"
+            browser_status = "Navegador: INACTIVO | WebSocket: 🔴 Desconectado"
         self.vars["browser"].set(browser_status)
 
         self.vars["tiempo"].set(str(effective_state.get("session_time", "-")))

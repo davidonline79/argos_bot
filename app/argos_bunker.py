@@ -545,23 +545,26 @@ class ArgosBunker:
             return False
         if tecla == 'p' and not self.pausa_activa:
             self.pausa_activa = True
+            self.ojo_radar.desconectar()
             self._motivo_pausa = self._motivo_pausa or "Pausa manual"
             self._registrar_evento_control('Pausa manual desde teclado')
-            print("\n⏸️ SESIÓN PAUSADA. Puedes cambiar par o hacer ajustes.")
+            print("\n⏸️ SESIÓN PAUSADA. WebSockets desconectados temporalmente.")
             print("▶️ Pulsa 'R' para reanudar o 'Q' para salir.")
             return True
         if tecla == 'r' and self.pausa_activa:
+            self.ojo_radar.conectar()
             return self._reanudar_operativa(origen='teclado')
         return self.pausa_activa
 
     def _pausar_operativa(self, motivo: str, ticks_len=0, stake=0.0):
         self.pausa_activa = True
+        self.ojo_radar.desconectar()
         self._motivo_pausa = str(motivo)
         self.estado_operativo = f"Operativa detenida: {self._motivo_pausa}"
         self._registrar_evento_control(f"Operativa detenida: {self._motivo_pausa}")
         print(f"\n🛑 {self._motivo_pausa}.")
-        print("⏸️ El bot sigue abierto, pero deja de operar hasta que pulses 'R'.")
-        print("▶️ Pulsa 'R' para reanudar o 'Q' para salir.")
+        print("⏸️ El bot sigue abierto y desconectado de la red temporalmente.")
+        print("▶️ Pulsa 'R' para reconectar y reanudar o 'Q' para salir.")
         self._esperar_si_pausado(ticks_len=ticks_len, stake=stake)
 
     def _esperar_si_pausado(self, ticks_len=0, stake=0.0):
@@ -683,6 +686,7 @@ class ArgosBunker:
         payload = {
             'bot_active': not self._salir_solicitado,
             'bot_pid': int(os.getpid()),
+            'ws_conectado': self.ojo_radar.ws is not None,
             'pausa_activa': self.pausa_activa,
             'motivo_pausa': self._motivo_pausa,
             'session_time': time.strftime('%H:%M:%S', time.gmtime(max(0, int(time.time() - self.inicio_sesion)))) if self.inicio_sesion else '00:00:00',
@@ -734,13 +738,15 @@ class ArgosBunker:
 
         if cmd_type == 'pause' and not self.pausa_activa:
             self.pausa_activa = True
+            self.ojo_radar.desconectar()
             self._motivo_pausa = 'Pausa desde consola'
             self._registrar_evento_control('Pausa solicitada desde consola')
-            print("\n⏸️ SESIÓN PAUSADA desde consola.")
+            print("\n⏸️ SESIÓN PAUSADA y red desconectada desde consola.")
             return True
 
         if cmd_type == 'resume' and self.pausa_activa:
             self._registrar_evento_control('Reanudar solicitada desde consola')
+            self.ojo_radar.conectar()
             return self._reanudar_operativa(origen='consola')
 
         if cmd_type == 'stop':
@@ -1130,6 +1136,13 @@ class ArgosBunker:
 
                 self.estado_operativo = "Buscando senal de entrada"
                 senal = self._generar_senal(list(ticks))
+                
+                if senal == "ROTAR_PAR":
+                    self._rotar_par(motivo="Estrategia estancada en riesgo > 15s", excluir_actual=True)
+                    self._stake_preparado = None
+                    self._sin_senal_desde_ts = time.time()
+                    continue
+
                 if not senal:
                     ahora = time.time()
                     if (ahora - self._ultimo_log_sin_senal_ts) >= 10:

@@ -43,7 +43,7 @@ def leer_json(path: str) -> dict | None:
 
 
 class ControlBridge:
-    def __init__(self, min_publish_interval: float = 0.25):
+    def __init__(self, min_publish_interval: float = 0.33):
         self.min_publish_interval = max(0.05, float(min_publish_interval))
         self._ultimo_publish_ts = 0.0
         _asegurar_logs_dir()

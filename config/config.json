@@ -2,6 +2,7 @@
     "TELEGRAM_TOKEN": "",
     "TELEGRAM_CHAT_NAME": "POCKET - Asistente IA OTC",
     "TELEGRAM_CHAT_ID": "all",
+    "ESTRATEGIA": "inercirsi",
     "PAYOUT": 92,
     "ZONA_SALDO": {
         "top": 18,
@@ -464,7 +465,7 @@
         "width": 60,
         "height": 871
     },
-    "ARGOS_DEBUGGER_ADDRESS": "127.0.0.1:56918",
+    "ARGOS_DEBUGGER_ADDRESS": "127.0.0.1:51134",
     "ZONA_BOTON_OPERACIONES": {
         "top": 68,
         "left": 1840,

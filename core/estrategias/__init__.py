@@ -20,8 +20,8 @@ except Exception:
 
 # Estrategias numeradas: añade nuevas aquí en orden
 _ESTRATEGIAS_NUMERADAS: list[tuple[str, type]] = [
-    ("Inercia",    EstrategiaInercia),      # 1
-    ("InerciRSI",  EstrategiaInerciRSI),    # 2
+    ("InerciRSI",  EstrategiaInerciRSI),    # 1
+    ("Inercia",    EstrategiaInercia),      # 2
     ("Vortex",     VortexStrategy),         # 3
 ]
 

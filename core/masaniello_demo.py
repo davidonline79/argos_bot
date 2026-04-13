@@ -6,8 +6,8 @@ class MasanielloNormal:
         self,
         caja_inicial,
         payout=92,
-        totales: int = 11,
-        objetivo: int = 3,
+        totales: int = 10,
+        objetivo: int = 4,
         objetivo_ganancia_pct_total: float | None = None,
     ):
         self.caja_inicial = float(caja_inicial)

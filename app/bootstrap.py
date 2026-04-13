@@ -147,7 +147,7 @@ def lanzar_navegador_debug(helper_pid: int | None = None) -> tuple[subprocess.Po
         "chromium",
         f"--remote-debugging-port={port}",
         "--remote-allow-origins=*",
-        "--start-maximized",
+        "--start-fullscreen",
         POCKETOPTION_URL,
     ]
 

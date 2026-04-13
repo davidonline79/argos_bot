@@ -255,14 +255,14 @@ class ArgosBunker:
     def _preguntar_config_masaniello() -> tuple[int, int]:
         """Pregunta siempre configuración Masaniello. Default: 11/3."""
         if os.getenv("ARGOS_USE_CONTROL_CONSOLE", "0") == "1":
-            print("✅ Masaniello configurado en 11/3 (modo consola)")
-            return 11, 3
+            print("✅ Masaniello configurado en 10/4 (modo consola)")
+            return 10, 4
 
         while True:
-            entrada = input("⚙️ Configuración Masaniello [totales/objetivo] (default 11/3): ").strip()
+            entrada = input("⚙️ Configuración Masaniello [totales/objetivo] (default 10/4): ").strip()
             if not entrada:
-                print("✅ Masaniello configurado en 11/3 (default)")
-                return 11, 3
+                print("✅ Masaniello configurado en 10/4 (default)")
+                return 10, 4
 
             partes = ArgosBunker._parse_entrada_par(entrada)
 

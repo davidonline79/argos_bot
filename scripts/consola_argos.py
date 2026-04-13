@@ -155,8 +155,12 @@ class ArgosControlConsole:
             row=2, column=2, sticky="ew", padx=(8, 0), pady=(8, 0)
         )
 
-        ttk.Button(acciones, text="Configuracion", command=self._open_config_dialog).grid(
+        ttk.Button(acciones, text="Cambiar par", command=self._change_pair).grid(
             row=3, column=0, columnspan=3, sticky="ew", pady=(8, 0)
+        )
+
+        ttk.Button(acciones, text="Configuracion", command=self._open_config_dialog).grid(
+            row=4, column=0, columnspan=3, sticky="ew", pady=(8, 0)
         )
 
     def _add_card(self, parent, row, column, title, rows):
@@ -243,6 +247,10 @@ class ArgosControlConsole:
             start_new_session=True,
         )
         self.vars["evento"].set("Solicitud de cierre de navegador enviada")
+
+    def _change_pair(self):
+        send_command("change_pair")
+        self.vars["evento"].set("Solicitud de cambio de par enviada")
 
     def _open_config_dialog(self):
         state = read_state() or {}

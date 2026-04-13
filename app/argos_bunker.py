@@ -1,5 +1,6 @@
 """Orquestador principal de la sesión ArgosBunker."""
 
+import os
 import random
 import select
 import sys
@@ -30,7 +31,7 @@ from core.captura import CapturaEngine
 from core.vetos import VetoEngine
 from core.resultado import ResultadoValidator
 from core.pipeline import OperacionPipeline
-from app.bootstrap import cerrar_navegador_debug
+from utils.control_bridge import ControlBridge
 from utils.logger import ArgosLogger
 from utils.tui_view import TUIView
 from utils.operaciones_registro import RegistroVuelta
@@ -104,6 +105,7 @@ class ArgosBunker:
         # UI y logging
         self.ui = TUIView()
         self.escriba = ArgosLogger()
+        self.control_bridge = ControlBridge()
 
         # IA
         self.recolector = RecolectorIA()
@@ -126,6 +128,7 @@ class ArgosBunker:
         self.primer_disparo = True
         self._stake_preparado = None
         self.estado_operativo = "Inicializando sesión"
+        self._motivo_pausa = None
         self.pausa_activa = False
         self._stdin_fd = None
         self._stdin_original = None
@@ -147,6 +150,7 @@ class ArgosBunker:
         self._par_perdidas_total = 0
         self._stop_loss_sesion_pct = float(cfg.STOP_LOSS_SESION_PCT)
         self._take_profit_sesion_pct = float(cfg.TAKE_PROFIT_SESION_PCT)
+        self._ultimo_evento_control = "Bot inicializado"
 
         # Integración Telegram para cambios dinámicos de estrategia
         self._estrategia_pendiente = None
@@ -250,19 +254,17 @@ class ArgosBunker:
     @staticmethod
     def _preguntar_config_masaniello() -> tuple[int, int]:
         """Pregunta siempre configuración Masaniello. Default: 11/3."""
+        if os.getenv("ARGOS_USE_CONTROL_CONSOLE", "0") == "1":
+            print("✅ Masaniello configurado en 11/3 (modo consola)")
+            return 11, 3
+
         while True:
             entrada = input("⚙️ Configuración Masaniello [totales/objetivo] (default 11/3): ").strip()
             if not entrada:
                 print("✅ Masaniello configurado en 11/3 (default)")
                 return 11, 3
 
-            texto = entrada.strip()
-            if "/" in texto:
-                partes = texto.split("/", 1)
-            elif "," in texto:
-                partes = texto.split(",", 1)
-            else:
-                partes = texto.split()
+            partes = ArgosBunker._parse_entrada_par(entrada)
 
             try:
                 if len(partes) != 2:
@@ -277,10 +279,29 @@ class ArgosBunker:
                 print("⚠️ Formato inválido. Usa por ejemplo: 11/3")
 
     @staticmethod
+    def _parse_entrada_par(entrada: str) -> list[str]:
+        """Parsea entradas tipo 'a/b', 'a,b' o 'a b' en dos partes."""
+        texto = str(entrada or "").strip()
+        if not texto:
+            return []
+        if "/" in texto:
+            return texto.split("/", 1)
+        if "," in texto:
+            return texto.split(",", 1)
+        return texto.split()
+
+    @staticmethod
     def _preguntar_riesgo_sesion() -> tuple[float, float]:
         """Pregunta stop-loss/take-profit de sesión con defaults de config."""
         sl_default = float(cfg.STOP_LOSS_SESION_PCT)
         tp_default = float(cfg.TAKE_PROFIT_SESION_PCT)
+
+        if os.getenv("ARGOS_USE_CONTROL_CONSOLE", "0") == "1":
+            print(
+                f"✅ Riesgo sesión configurado en "
+                f"{sl_default:.0f}% pérdida / {tp_default:.0f}% ganancia (modo consola)"
+            )
+            return sl_default, tp_default
 
         while True:
             entrada = input(
@@ -295,13 +316,7 @@ class ArgosBunker:
                 )
                 return sl_default, tp_default
 
-            texto = entrada.strip()
-            if "/" in texto:
-                partes = texto.split("/", 1)
-            elif "," in texto:
-                partes = texto.split(",", 1)
-            else:
-                partes = texto.split()
+            partes = ArgosBunker._parse_entrada_par(entrada)
 
             try:
                 if len(partes) != 2:
@@ -519,36 +534,48 @@ class ArgosBunker:
         return None
 
     def _pausa_callback(self):
+        if self._procesar_comando_control():
+            return self.pausa_activa
         tecla = self._leer_tecla_no_bloqueante()
         if tecla == 'q':
             self._salir_solicitado = True
             self.pausa_activa = False
+            self._registrar_evento_control('Salida solicitada desde teclado')
             print("\n🛑 Salida solicitada por teclado (Q). Cerrando sesión...")
             return False
         if tecla == 'p' and not self.pausa_activa:
             self.pausa_activa = True
+            self._motivo_pausa = self._motivo_pausa or "Pausa manual"
+            self._registrar_evento_control('Pausa manual desde teclado')
             print("\n⏸️ SESIÓN PAUSADA. Puedes cambiar par o hacer ajustes.")
             print("▶️ Pulsa 'R' para reanudar o 'Q' para salir.")
             return True
         if tecla == 'r' and self.pausa_activa:
-            self.pausa_activa = False
-            print("\n▶️ SESIÓN REANUDADA. Revalidando par activo...")
-            if not self.engine.sincronizar_par():
-                print("❌ No se pudo revalidar par tras la pausa.")
-                self.pausa_activa = True
-                return True
-            print("✅ Par revalidado. Continuando...")
-            return False
+            return self._reanudar_operativa(origen='teclado')
         return self.pausa_activa
+
+    def _pausar_operativa(self, motivo: str, ticks_len=0, stake=0.0):
+        self.pausa_activa = True
+        self._motivo_pausa = str(motivo)
+        self.estado_operativo = f"Operativa detenida: {self._motivo_pausa}"
+        self._registrar_evento_control(f"Operativa detenida: {self._motivo_pausa}")
+        print(f"\n🛑 {self._motivo_pausa}.")
+        print("⏸️ El bot sigue abierto, pero deja de operar hasta que pulses 'R'.")
+        print("▶️ Pulsa 'R' para reanudar o 'Q' para salir.")
+        self._esperar_si_pausado(ticks_len=ticks_len, stake=stake)
 
     def _esperar_si_pausado(self, ticks_len=0, stake=0.0):
         while self.pausa_activa and not self._salir_solicitado:
             self._pausa_callback()
             if hasattr(self, 'gestor'):
+                self._publicar_estado_control('PAUSADO', ticks_len, stake, 0.0, 0.0)
                 self.ui.render(
                     "PAUSADO", ticks_len, self.gestor, self.saldo_inicial,
                     self.inicio_sesion, self.historial_vueltas, stake, 0.0, 0.0,
-                    estado_operativo="Sesion pausada (R para reanudar)",
+                    estado_operativo=(
+                        f"Sesion pausada: {self._motivo_pausa} (R para reanudar)"
+                        if self._motivo_pausa else "Sesion pausada (R para reanudar)"
+                    ),
                     estrategia_actual=str(getattr(getattr(self, 'estrategia', None), 'nombre', '-')),
                 )
             time.sleep(0.1)
@@ -639,6 +666,159 @@ class ArgosBunker:
             estado_operativo=f"{self.estado_operativo} | {self._info_vela()}",
             estrategia_actual=estrategia_actual,
         )
+        self._publicar_estado_control(fase, len(ticks), stake, pw, pl)
+
+    def _registrar_evento_control(self, mensaje: str):
+        texto = str(mensaje or "").strip()
+        if texto:
+            self._ultimo_evento_control = texto
+
+    def _publicar_estado_control(self, fase: str, ticks_len: int, stake: float, pw: float, pl: float, force: bool = False):
+        gestor = getattr(self, 'gestor', None)
+        saldo_actual = float(getattr(gestor, 'caja_actual', self.saldo_inicial or 0.0) or 0.0)
+        saldo_inicial = float(self.saldo_inicial or 0.0)
+        profit_usd = saldo_actual - saldo_inicial
+        profit_pct = ((profit_usd / saldo_inicial) * 100.0) if saldo_inicial else 0.0
+        historial = list(getattr(gestor, 'historial', []) or [])
+        payload = {
+            'bot_active': not self._salir_solicitado,
+            'bot_pid': int(os.getpid()),
+            'pausa_activa': self.pausa_activa,
+            'motivo_pausa': self._motivo_pausa,
+            'session_time': time.strftime('%H:%M:%S', time.gmtime(max(0, int(time.time() - self.inicio_sesion)))) if self.inicio_sesion else '00:00:00',
+            'saldo_actual': saldo_actual,
+            'saldo_inicial': saldo_inicial,
+            'profit_usd': profit_usd,
+            'profit_pct': profit_pct,
+            'vuelta': int(getattr(gestor, 'num_vuelta', 0) or 0),
+            'estrategia': str(getattr(getattr(self, 'estrategia', None), 'nombre', '-')),
+            'activo': str(getattr(cfg, 'ACTIVO_ID', '-')),
+            'fase': str(fase or '-'),
+            'ticks_len': int(ticks_len or 0),
+            'stake': float(stake or 0.0),
+            'pw_pct': float(pw or 0.0),
+            'pl_escenario_pct': float(pl or 0.0),
+            'estado_operativo': str(self.estado_operativo or '-'),
+            'operaciones_cerradas': int(self.operaciones_cerradas or 0),
+            'stop_loss_pct': float(self._stop_loss_sesion_pct),
+            'take_profit_pct': float(self._take_profit_sesion_pct),
+            'masaniello_totales': int(getattr(gestor, 'totales', 0) or 0),
+            'masaniello_objetivo': int(getattr(gestor, 'objetivo', 0) or 0),
+            'marcador': f"{historial.count('W')}W - {historial.count('L')}L",
+            'historial_vueltas': ' | '.join(self.historial_vueltas[-5:]) if self.historial_vueltas else '-',
+            'control_evento': self._ultimo_evento_control,
+        }
+        self.control_bridge.publish_state(payload, force=force)
+
+    def _reanudar_operativa(self, origen: str = 'teclado') -> bool:
+        self.pausa_activa = False
+        self._motivo_pausa = None
+        self._registrar_evento_control(f"Reanudacion desde {origen}")
+        print("\n▶️ SESIÓN REANUDADA. Revalidando par activo...")
+        if not self.engine.sincronizar_par():
+            print("❌ No se pudo revalidar par tras la pausa.")
+            self.pausa_activa = True
+            self._motivo_pausa = 'No se pudo revalidar par'
+            self._registrar_evento_control('Fallo al reanudar: revalidacion de par')
+            return True
+        print("✅ Par revalidado. Continuando...")
+        return False
+
+    def _procesar_comando_control(self):
+        comando = self.control_bridge.read_command()
+        if not comando:
+            return False
+
+        cmd_type = str(comando.get('type', '')).strip().lower()
+        data = comando.get('data') or {}
+
+        if cmd_type == 'pause' and not self.pausa_activa:
+            self.pausa_activa = True
+            self._motivo_pausa = 'Pausa desde consola'
+            self._registrar_evento_control('Pausa solicitada desde consola')
+            print("\n⏸️ SESIÓN PAUSADA desde consola.")
+            return True
+
+        if cmd_type == 'resume' and self.pausa_activa:
+            self._registrar_evento_control('Reanudar solicitada desde consola')
+            return self._reanudar_operativa(origen='consola')
+
+        if cmd_type == 'stop':
+            self._salir_solicitado = True
+            self.pausa_activa = False
+            self._motivo_pausa = None
+            self._registrar_evento_control('Parada solicitada desde consola')
+            print("\n🛑 Salida solicitada desde consola.")
+            return False
+
+        if cmd_type in ('change_pair', 'cambiar_par'):
+            if not self.pausa_activa:
+                self._registrar_evento_control('Cambio de par rechazado: pausar antes')
+                print("⚠️ Cambio de par desde consola requiere pausa activa.")
+                return False
+            try:
+                self._registrar_evento_control('Cambio de par solicitado desde consola')
+                self._rotar_par(motivo='solicitud desde consola', excluir_actual=True)
+                self._registrar_evento_control(f"Par cambiado a {cfg.ACTIVO_ID}")
+            except Exception as exc:
+                self._registrar_evento_control(f"Error cambiando par desde consola: {exc}")
+                print(f"⚠️ Error en cambio de par desde consola: {exc}")
+            return False
+
+        if cmd_type == 'config':
+            mensajes = []
+            try:
+                def _to_float(valor):
+                    txt = str(valor).strip().replace(',', '.')
+                    return float(txt)
+
+                def _to_int(valor):
+                    txt = str(valor).strip().replace(',', '.')
+                    return int(float(txt))
+
+                if 'stop_loss_pct' in data:
+                    sl = _to_float(data['stop_loss_pct'])
+                    if 0 < sl < 100:
+                        self._stop_loss_sesion_pct = sl
+                        mensajes.append(f"SL={sl:.2f}%")
+                    else:
+                        mensajes.append('SL inválido (debe ser >0 y <100)')
+                if 'take_profit_pct' in data:
+                    tp = _to_float(data['take_profit_pct'])
+                    if 0 < tp < 100:
+                        self._take_profit_sesion_pct = tp
+                        mensajes.append(f"TP={tp:.2f}%")
+                    else:
+                        mensajes.append('TP inválido (debe ser >0 y <100)')
+
+                hay_masa = 'masaniello_totales' in data or 'masaniello_objetivo' in data
+                if hay_masa:
+                    totales = _to_int(data.get('masaniello_totales', getattr(self.gestor, 'totales', 11)))
+                    objetivo = _to_int(data.get('masaniello_objetivo', getattr(self.gestor, 'objetivo', 3)))
+                    if totales > 0 and objetivo > 0 and objetivo <= totales:
+                        payout_pct = float(getattr(self.gestor, 'payout_rate', cfg.PAYOUT / 100.0) * 100.0)
+                        saldo_base = float(getattr(self.gestor, 'caja_actual', self.saldo_inicial) or self.saldo_inicial)
+                        self.gestor = MasanielloNormal(
+                            caja_inicial=saldo_base,
+                            payout=payout_pct,
+                            totales=totales,
+                            objetivo=objetivo,
+                            objetivo_ganancia_pct_total=self._take_profit_sesion_pct,
+                        )
+                        self._stake_preparado = None
+                        mensajes.append(f"Masaniello reiniciado en {totales}/{objetivo}")
+                    else:
+                        mensajes.append('Masaniello inválido (objetivo debe ser <= totales)')
+                if mensajes:
+                    self.estado_operativo = 'Configuracion actualizada desde consola'
+                    self._registrar_evento_control(' | '.join(mensajes))
+                    print(f"\n⚙️ {' | '.join(mensajes)}")
+            except Exception as exc:
+                self._registrar_evento_control(f"Error aplicando configuracion: {exc}")
+                print(f"⚠️ Error aplicando configuración desde consola: {exc}")
+            return False
+
+        return False
 
     @staticmethod
     def _fmt_stake(stake: float) -> str:
@@ -699,17 +879,41 @@ class ArgosBunker:
         segundo_preparacion = random.randint(20, 35)
         segundos_restantes_foco = random.randint(5, 10)
         revisar_operaciones = random.random() < float(getattr(cfg, 'PROB_REVISAR_OPERACIONES_DESCANSO', 0.35))
-        segundo_revision_ops = random.randint(8, max(9, tiempo_descanso - 8)) if revisar_operaciones else None
+        intervalo_revision = int(getattr(cfg, 'INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG', 25))
+        max_revisiones = int(getattr(cfg, 'MAX_REVISIONES_OPERACIONES_DESCANSO', 3))
+
+        revisiones_programadas = []
+        if revisar_operaciones:
+            inicio = 8
+            fin = max(9, tiempo_descanso - 8)
+            if fin > inicio:
+                t = inicio
+                while t <= fin and len(revisiones_programadas) < max_revisiones:
+                    jitter = random.randint(-3, 3)
+                    ts = min(fin, max(inicio, t + jitter))
+                    if not revisiones_programadas or ts > revisiones_programadas[-1]:
+                        revisiones_programadas.append(ts)
+                    t += max(8, intervalo_revision)
+
+            # Fallback para descansos cortos: al menos una revisión.
+            if not revisiones_programadas:
+                revisiones_programadas = [max(5, tiempo_descanso // 2)]
+
+        idx_revision = 0
         apuesta_preparada_en_descanso = False
         tiempo_verificado_en_descanso = False
         foco_preparado_en_descanso = False
-        revision_realizada = False
 
         print(f"\n⏸️  Descansando mercado {tiempo_descanso}s antes de próxima operación...")
         print(f"⌨️  Preparación de apuesta programada al segundo {segundo_preparacion} del descanso")
         print(f"🎯 Preparación de foco programada cuando falten {segundos_restantes_foco}s")
+        if revisiones_programadas:
+            print(f"🧾 Revisiones de panel programadas en segundos: {revisiones_programadas}")
 
         for seg_restantes in range(tiempo_descanso, 0, -1):
+            self._procesar_comando_control()
+            if self._salir_solicitado:
+                break
             transcurridos = tiempo_descanso - seg_restantes
             if (
                 not apuesta_preparada_en_descanso
@@ -744,11 +948,15 @@ class ArgosBunker:
                 self.mano.ganar_foco_estocastico()
                 foco_preparado_en_descanso = True
 
-            if revisar_operaciones and not revision_realizada and transcurridos >= segundo_revision_ops:
+            if (
+                revisar_operaciones
+                and idx_revision < len(revisiones_programadas)
+                and transcurridos >= revisiones_programadas[idx_revision]
+            ):
                 self._revisar_ultima_operacion_desde_panel()
-                revision_realizada = True
                 # Aplicar cambios de Telegram después de revisar operaciones
                 self._aplicar_cambio_telegram()
+                idx_revision += 1
 
             self.estado_operativo = f"Descanso mercado: {seg_restantes}s"
             profit_usd = self.gestor.caja_actual - self.saldo_inicial
@@ -761,12 +969,13 @@ class ArgosBunker:
                 estado_operativo=self.estado_operativo,
                 estrategia_actual=str(getattr(getattr(self, 'estrategia', None), 'nombre', '-')),
             )
+            self._publicar_estado_control('DESCANSO', len(ticks), stake_render, pw_, pl_)
             time.sleep(1.0)
 
         print("\n✅ Descanso completado. Continuando...")
 
     def _revisar_ultima_operacion_desde_panel(self):
-        """Abre panel de operaciones, lee última fila por OCR y cierra panel."""
+        """Abre panel, lo mantiene visible un rato y lee última fila por OCR."""
         zona_btn = getattr(cfg, 'ZONA_BOTON_OPERACIONES', None)
         zona_ult = getattr(cfg, 'ZONA_ULTIMA_OPERACION', None)
         if not zona_btn or not zona_ult:
@@ -789,7 +998,9 @@ class ArgosBunker:
                 print(f"🔎 Última operación panel: estado≈{estado} | {texto}")
             else:
                 print("⚠️ No se pudo leer la última operación del panel.")
-            time.sleep(random.uniform(0.2, 0.5))
+            pausa_humana = random.uniform(1.4, 3.2)
+            print(f"⏳ Manteniendo panel de operaciones abierto {pausa_humana:.1f}s")
+            time.sleep(pausa_humana)
         finally:
             self.mano.toggle_panel_operaciones()
 
@@ -816,7 +1027,9 @@ class ArgosBunker:
             payout=cfg.PAYOUT,
             totales=totales_masa,
             objetivo=objetivo_masa,
+            objetivo_ganancia_pct_total=self._take_profit_sesion_pct,
         )
+        self._publicar_estado_control('INICIO', 0, 0.0, 0.0, 0.0, force=True)
 
         # Activar lectura de teclas después de los inputs interactivos,
         # para no interferir con input() en algunos TTY.
@@ -843,6 +1056,7 @@ class ArgosBunker:
         num_vuelta = 1
         try:
             while True:
+                self._procesar_comando_control()
                 if self._salir_solicitado:
                     break
 
@@ -891,14 +1105,18 @@ class ArgosBunker:
 
                 self._renderizar(fase, ticks, stake)
 
-                if self.session.debe_detener(
+                motivo_detencion = self.session.debe_detener(
                     self.operaciones_cerradas,
                     self.saldo_inicial,
                     self.gestor,
                     stop_loss_pct=self._stop_loss_sesion_pct,
                     take_profit_pct=self._take_profit_sesion_pct,
-                ):
-                    break
+                )
+                if motivo_detencion:
+                    self._pausar_operativa(motivo_detencion, ticks_len=len(ticks), stake=stake)
+                    if self._salir_solicitado:
+                        break
+                    continue
 
                 if self._pausa_callback():
                     self._esperar_si_pausado(ticks_len=len(ticks), stake=stake)
@@ -963,14 +1181,18 @@ class ArgosBunker:
                     if motivo_rotacion:
                         self._rotar_par(motivo=motivo_rotacion)
 
-                    if self.session.debe_detener(
+                    motivo_detencion = self.session.debe_detener(
                         self.operaciones_cerradas,
                         self.saldo_inicial,
                         self.gestor,
                         stop_loss_pct=self._stop_loss_sesion_pct,
                         take_profit_pct=self._take_profit_sesion_pct,
-                    ):
-                        break
+                    )
+                    if motivo_detencion:
+                        self._pausar_operativa(motivo_detencion, ticks_len=len(ticks), stake=stake)
+                        if self._salir_solicitado:
+                            break
+                        continue
 
                     stake_siguiente = self.gestor.calcular_stake()
                     if isinstance(stake_siguiente, str):
@@ -983,11 +1205,12 @@ class ArgosBunker:
                     self._ejecutar_descanso(ticks, stake, stake_siguiente)
 
         finally:
+            self._salir_solicitado = True
+            self._registrar_evento_control('Bot detenido')
+            self._publicar_estado_control('DETENIDO', 0, 0.0, 0.0, 0.0, force=True)
             if self._telegram_listener:
                 self._telegram_listener.stop()
             if self.telegram_listener_local:
                 self.telegram_listener_local.stop()
             self.captura.detener_background()
             self._desactivar_lectura_teclas()
-            if self._salir_solicitado:
-                cerrar_navegador_debug()

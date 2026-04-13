@@ -1,22 +1,32 @@
 """Registro de estrategias disponibles y factory de instanciación."""
 
+import os
+
+from config import config as cfg
+
 from core.estrategias.inercia import EstrategiaInercia
 from core.estrategias.inercia_rsi import EstrategiaInerciRSI
 from core.estrategias.reversion_alcista import EstrategiaReversionAlcista
 from core.estrategias.reversion_bajista import EstrategiaReversionBajista
 from core.estrategias.volumetrica_alcista import EstrategiaVolumetricaAlcista
 from core.estrategias.volumetrica_bajista import EstrategiaVolumetricaBajista
-from core.estrategias.ia_pedro import EstrategiaIAPedro
 from core.estrategias.vortex import VortexStrategy
 from core.estrategia_base import EstrategiaBase  # noqa: F401 (re-exportar para conveniencia)
+
+try:
+    from core.estrategias.ia_pedro import EstrategiaIAPedro
+except Exception:
+    EstrategiaIAPedro = None
 
 # Estrategias numeradas: añade nuevas aquí en orden
 _ESTRATEGIAS_NUMERADAS: list[tuple[str, type]] = [
     ("Inercia",    EstrategiaInercia),      # 1
     ("InerciRSI",  EstrategiaInerciRSI),    # 2
-    ("IAPedro",    EstrategiaIAPedro),      # 3
-    ("Vortex",     VortexStrategy),         # 4
+    ("Vortex",     VortexStrategy),         # 3
 ]
+
+if EstrategiaIAPedro is not None:
+    _ESTRATEGIAS_NUMERADAS.insert(2, ("IAPedro", EstrategiaIAPedro))
 
 # Lookup por nombre (case-insensitive) para compatibilidad con config.json
 _ESTRATEGIAS: dict[str, type] = {nombre.lower(): cls for nombre, cls in _ESTRATEGIAS_NUMERADAS}
@@ -33,6 +43,16 @@ _ESTRATEGIAS.update({
 
 def seleccionar_estrategia() -> str:
     """Muestra un menú numerado y devuelve el nombre de la estrategia elegida."""
+    if os.getenv("ARGOS_USE_CONTROL_CONSOLE", "0") == "1":
+        nombre_cfg = str(
+            os.getenv("ARGOS_STRATEGY_OVERRIDE")
+            or getattr(cfg, 'ESTRATEGIA', 'inercia')
+            or 'inercia'
+        ).lower()
+        if nombre_cfg in _ESTRATEGIAS:
+            print(f"\n✅ Estrategia por defecto en modo consola: {nombre_cfg}")
+            return nombre_cfg
+
     print("\nSELECCIONA ESTRATEGIA")
     print("  [0] Cerrar aplicación")
     for i, (nombre, cls) in enumerate(_ESTRATEGIAS_NUMERADAS, start=1):

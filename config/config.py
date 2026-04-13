@@ -140,7 +140,17 @@ ZONA_ULTIMA_OPERACION = _config_json.get('ZONA_ULTIMA_OPERACION', None)
 # Probabilidad de revisión humana aleatoria durante descansos [0..1].
 PROB_REVISAR_OPERACIONES_DESCANSO = float(os.getenv(
     "PROB_REVISAR_OPERACIONES_DESCANSO",
-    str(_config_json.get("PROB_REVISAR_OPERACIONES_DESCANSO", 0.35)),
+    str(_config_json.get("PROB_REVISAR_OPERACIONES_DESCANSO", 0.85)),
+))
+# Frecuencia base (segundos) para revisar panel de operaciones durante descanso.
+INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG = int(os.getenv(
+    "INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG",
+    str(_config_json.get("INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG", 25)),
+))
+# Número máximo de revisiones por descanso.
+MAX_REVISIONES_OPERACIONES_DESCANSO = int(os.getenv(
+    "MAX_REVISIONES_OPERACIONES_DESCANSO",
+    str(_config_json.get("MAX_REVISIONES_OPERACIONES_DESCANSO", 3)),
 ))
 
 # --- CAMBIO AUTOMÁTICO DE PAR (cada 2 pérdidas) ---
@@ -237,6 +247,12 @@ def validar_configuracion():
 
     if not (0.0 <= PROB_REVISAR_OPERACIONES_DESCANSO <= 1.0):
         raise ValueError("PROB_REVISAR_OPERACIONES_DESCANSO debe estar entre 0.0 y 1.0")
+
+    if INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG <= 0:
+        raise ValueError("INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG debe ser mayor que 0")
+
+    if MAX_REVISIONES_OPERACIONES_DESCANSO <= 0:
+        raise ValueError("MAX_REVISIONES_OPERACIONES_DESCANSO debe ser mayor que 0")
 
     # Valida formato de timeframe (S/M/H), incluyendo segundos.
     VelaSync.timeframe_to_seconds(TIMEFRAME)

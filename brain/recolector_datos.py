@@ -8,7 +8,8 @@ from brain.features import CABECERA_DATASET_IA
 class RecolectorIA:
     def __init__(self):
         hoy = datetime.now().strftime('%Y%m%d')
-        base_dir = os.path.join("data")
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        base_dir = os.path.join(repo_root, "data")
         os.makedirs(base_dir, exist_ok=True)
         # CSV de ticks crudos: auditoría + replay de sesión
         self.archivo = os.path.join(base_dir, f"dataset_argos_{hoy}.csv")

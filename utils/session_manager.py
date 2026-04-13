@@ -152,7 +152,7 @@ class SessionManager:
         """Comprueba si la sesión debe detenerse.
 
         Returns:
-            bool: True si hay que parar
+            str | None: motivo de parada si hay que detener la operativa
         """
         stop_loss_cfg = float(stop_loss_pct if stop_loss_pct is not None else cfg.STOP_LOSS_SESION_PCT)
         take_profit_cfg = float(
@@ -160,18 +160,15 @@ class SessionManager:
         )
 
         if operaciones_cerradas >= cfg.MAX_OPERACIONES_SESION:
-            print(f"🛑 Límite de operaciones alcanzado ({cfg.MAX_OPERACIONES_SESION}).")
-            return True
+            return f"Límite de operaciones alcanzado ({cfg.MAX_OPERACIONES_SESION})"
 
         if saldo_inicial > 0:
             perdida_pct = ((saldo_inicial - gestor.caja_actual) / saldo_inicial) * 100
             if perdida_pct >= stop_loss_cfg:
-                print(f"🛑 Stop-loss de sesión alcanzado ({perdida_pct:.2f}%).")
-                return True
+                return f"Stop-loss de sesión alcanzado ({perdida_pct:.2f}%)"
 
             ganancia_pct = ((gestor.caja_actual - saldo_inicial) / saldo_inicial) * 100
             if ganancia_pct >= take_profit_cfg:
-                print(f"🛑 Take-profit de sesión alcanzado ({ganancia_pct:.2f}%).")
-                return True
+                return f"Take-profit de sesión alcanzado ({ganancia_pct:.2f}%)"
 
-        return False
+        return None

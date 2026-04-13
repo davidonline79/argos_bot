@@ -1,7 +1,15 @@
 import math
+import random
 
 class MasanielloNormal:
-    def __init__(self, caja_inicial, payout=92, totales: int = 11, objetivo: int = 3):
+    def __init__(
+        self,
+        caja_inicial,
+        payout=92,
+        totales: int = 11,
+        objetivo: int = 3,
+        objetivo_ganancia_pct_total: float | None = None,
+    ):
         self.caja_inicial = float(caja_inicial)
         self.caja_actual = self.caja_inicial
 
@@ -18,6 +26,11 @@ class MasanielloNormal:
             raise ValueError("objetivo debe ser mayor que 0")
         if objetivo > totales:
             raise ValueError("objetivo no puede ser mayor que totales")
+
+        if objetivo_ganancia_pct_total is not None:
+            objetivo_ganancia_pct_total = float(objetivo_ganancia_pct_total)
+            if objetivo_ganancia_pct_total <= 0:
+                raise ValueError("objetivo_ganancia_pct_total debe ser mayor que 0")
         
         self.payout_rate = payout / 100.0
         self.Q = 1.0 + self.payout_rate 
@@ -25,6 +38,8 @@ class MasanielloNormal:
         
         self.totales = totales
         self.objetivo = objetivo
+        self.objetivo_ganancia_pct_total = objetivo_ganancia_pct_total
+        self._objetivo_ganancia_pct_cierre_actual = None
         
         self.historial = []
         self.num_vuelta = 1
@@ -95,6 +110,24 @@ class MasanielloNormal:
         
         fraccion = (P_actual - P_falla) / P_actual
         stake_exacto = self.caja_actual * fraccion
+
+        if W != 1:
+            self._objetivo_ganancia_pct_cierre_actual = None
+
+        # En la operación de cierre (W == 1), no arriesgar más de lo necesario
+        # para alcanzar un objetivo final humanizado dentro de un rango aleatorio.
+        if self.objetivo_ganancia_pct_total is not None and W == 1 and self.payout_rate > 0:
+            if self._objetivo_ganancia_pct_cierre_actual is None:
+                base = float(self.objetivo_ganancia_pct_total)
+                self._objetivo_ganancia_pct_cierre_actual = random.uniform(base, base + 1.0)
+
+            saldo_objetivo = self.caja_inicial * (
+                1.0 + (self._objetivo_ganancia_pct_cierre_actual / 100.0)
+            )
+            ganancia_faltante = saldo_objetivo - self.caja_actual
+            if ganancia_faltante > 0:
+                stake_necesario = ganancia_faltante / self.payout_rate
+                stake_exacto = min(stake_exacto, stake_necesario)
         
         self._stake_actual = max(1.0, stake_exacto)
         self._recalcular_stake = False
@@ -185,5 +218,6 @@ class MasanielloNormal:
         self.historial = []
         self.perdida_acumulada = 0.0
         self._stake_actual = None
+        self._objetivo_ganancia_pct_cierre_actual = None
         self._recalcular_stake = True
         print(f"🏦 INICIANDO VUELTA {self.num_vuelta} | Saldo Actual: ${self.caja_actual:.4f}\n")

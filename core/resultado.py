@@ -139,13 +139,28 @@ class ResultadoValidator:
         print(f"💰 Saldo ANTES: ${saldo_antes:.2f}")
 
         # 2. Ejecutar disparo
-        self.mano.ganar_foco_estocastico()
+        foco_valido = False
+        if hasattr(self.mano, 'foco_preparado_valido'):
+            try:
+                foco_valido = bool(self.mano.foco_preparado_valido())
+            except Exception:
+                foco_valido = False
+
+        if foco_valido:
+            print("🎯 Foco ya preparado en descanso (ratón sin movimiento). Reutilizando foco.")
+        else:
+            self.mano.ganar_foco_estocastico()
         self.mano.ejecutar_disparo(senal)
         if on_disparo is not None:
             try:
                 on_disparo()
             except Exception as exc:
                 print(f"⚠️ Callback post-disparo falló: {exc}")
+        if hasattr(self.mano, 'invalidar_foco_preparado'):
+            try:
+                self.mano.invalidar_foco_preparado()
+            except Exception:
+                pass
 
         # 3. Esperar cierre mínimo dentro del presupuesto total de confirmación.
         inicio_confirmacion = time.time()

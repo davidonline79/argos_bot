@@ -360,7 +360,9 @@ class ArgosControlConsole:
 
         browser_info = obtener_navegador_debug_activo(silencioso=True)
         if browser_info:
-            ws_estado = "🟢 Activo (Conectado)" if effective_state.get("ws_conectado") else "🔴 Desconectado"
+            # Solo marcamos como Conectado si el bot dice estarlo Y la telemetría no es vieja
+            ws_real = bool(effective_state.get("ws_conectado")) and activo
+            ws_estado = "🟢 Activo (Conectado)" if ws_real else "🔴 Desconectado"
             browser_status = f"Navegador: ABIERTO | WebSocket: {ws_estado} | Port: {browser_info.get('debugger_address', '-')}"
         else:
             browser_status = "Navegador: INACTIVO | WebSocket: 🔴 Desconectado"

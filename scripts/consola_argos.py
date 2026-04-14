@@ -272,6 +272,7 @@ class ArgosControlConsole:
             ("Take-profit %", "take_profit_pct", state.get("take_profit_pct", "")),
             ("Masaniello totales", "masaniello_totales", state.get("masaniello_totales", "")),
             ("Masaniello objetivo", "masaniello_objetivo", state.get("masaniello_objetivo", "")),
+            ("Umbral satisfacción %", "umbral_satisfaccion_pct", state.get("umbral_satisfaccion_pct", "")),
         ]
 
         for idx, (label, key, value) in enumerate(fields):
@@ -307,7 +308,8 @@ class ArgosControlConsole:
             self._last_state = shown
             self.vars["riesgo"].set(
                 f"SL {shown.get('stop_loss_pct', '-')}% | TP {shown.get('take_profit_pct', '-')}% | "
-                f"Masaniello {shown.get('masaniello_totales', '-')} / {shown.get('masaniello_objetivo', '-')}"
+                f"Umbral {shown.get('umbral_satisfaccion_pct', '0.25')}% | "
+                f"Masa {shown.get('masaniello_totales', '-')} / {shown.get('masaniello_objetivo', '-')}"
             )
             self.vars["evento"].set(
                 "Configuracion enviada: "
@@ -400,7 +402,8 @@ class ArgosControlConsole:
         )
         self.vars["riesgo"].set(
             f"SL {effective_state.get('stop_loss_pct', '-')}% | TP {effective_state.get('take_profit_pct', '-')}% | "
-            f"Masaniello {effective_state.get('masaniello_totales', '-')} / {effective_state.get('masaniello_objetivo', '-')}"
+            f"Umbral {effective_state.get('umbral_satisfaccion_pct', '0.25')}% | "
+            f"Masa {effective_state.get('masaniello_totales', '-')} / {effective_state.get('masaniello_objetivo', '-')}"
         )
         if effective_state:
             evento = str(effective_state.get("control_evento", "-"))

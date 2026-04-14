@@ -706,6 +706,7 @@ class ArgosBunker:
             'operaciones_cerradas': int(self.operaciones_cerradas or 0),
             'stop_loss_pct': float(self._stop_loss_sesion_pct),
             'take_profit_pct': float(self._take_profit_sesion_pct),
+            'umbral_satisfaccion_pct': float(getattr(gestor, 'umbral_satisfaccion_profit_pct', 0.25)),
             'masaniello_totales': int(getattr(gestor, 'totales', 0) or 0),
             'masaniello_objetivo': int(getattr(gestor, 'objetivo', 0) or 0),
             'marcador': f"{historial.count('W')}W - {historial.count('L')}L",
@@ -796,6 +797,14 @@ class ArgosBunker:
                         mensajes.append(f"TP={tp:.2f}%")
                     else:
                         mensajes.append('TP inválido (debe ser >0 y <100)')
+
+                if 'umbral_satisfaccion_pct' in data:
+                    umbral = _to_float(data['umbral_satisfaccion_pct'])
+                    if 0 <= umbral < 5:
+                        self.gestor.umbral_satisfaccion_profit_pct = umbral
+                        mensajes.append(f"Umbral={umbral:.2f}%")
+                    else:
+                        mensajes.append('Umbral inválido (debe ser 0-5%)') or 0),
 
                 hay_masa = 'masaniello_totales' in data or 'masaniello_objetivo' in data
                 if hay_masa:

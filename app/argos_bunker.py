@@ -257,16 +257,16 @@ class ArgosBunker:
 
     @staticmethod
     def _preguntar_config_masaniello() -> tuple[int, int]:
-        """Pregunta siempre configuración Masaniello. Default: 11/3."""
+        """Pregunta siempre configuración Masaniello. Default: 10/3."""
         if os.getenv("ARGOS_USE_CONTROL_CONSOLE", "0") == "1":
-            print("✅ Masaniello configurado en 10/4 (modo consola)")
-            return 10, 4
+            print("✅ Masaniello configurado en 10/3 (modo consola)")
+            return 10, 3
 
         while True:
-            entrada = input("⚙️ Configuración Masaniello [totales/objetivo] (default 10/4): ").strip()
+            entrada = input("⚙️ Configuración Masaniello [totales/objetivo] (default 10/3): ").strip()
             if not entrada:
-                print("✅ Masaniello configurado en 10/4 (default)")
-                return 10, 4
+                print("✅ Masaniello configurado en 10/3 (default)")
+                return 10, 3
 
             partes = ArgosBunker._parse_entrada_par(entrada)
 
@@ -1208,7 +1208,7 @@ class ArgosBunker:
                 senal = self._generar_senal(list(ticks))
                 
                 if senal == "ROTAR_PAR":
-                    self._rotar_par(motivo="Estrategia estancada en riesgo > 15s", excluir_actual=True)
+                    self._rotar_par(motivo="Estrategia estancada en RSI extremo > 2min", excluir_actual=True)
                     self._stake_preparado = None
                     self._sin_senal_desde_ts = time.time()
                     continue

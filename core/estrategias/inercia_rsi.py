@@ -94,7 +94,7 @@ class EstrategiaInerciRSI(EstrategiaInercia):
             ahora = time.time()
             if self._rsi_extremo_desde_ts == 0.0:
                 self._rsi_extremo_desde_ts = ahora
-            elif (ahora - self._rsi_extremo_desde_ts) > 15.0:
+            elif (ahora - self._rsi_extremo_desde_ts) > 120.0:
                 self._rsi_extremo_desde_ts = 0.0
                 return "ROTAR_PAR"
         else:

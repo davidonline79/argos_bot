@@ -52,6 +52,7 @@ class ArgosControlConsole:
             "evento": tk.StringVar(value="-"),
         }
         self._last_state: dict = {}
+        self._bot_proc: subprocess.Popen | None = None
         self.estrategias = estrategias_disponibles()
         self.strategy_var = tk.StringVar(value=(self.estrategias[0] if self.estrategias else "inercia"))
 
@@ -192,16 +193,34 @@ class ArgosControlConsole:
             
         self.root.update_idletasks()
 
-        # Mejora de cierre: Si es una parada, enviar señal SIGTERM al PID directamente
-        # para que el búnker despierte de cualquier sleep al instante.
+        # Mejora de cierre: Intentar cierre suave y luego forzado (SIGKILL) si es necesario
         if command_type == "stop":
-            state = read_state() or self._last_state or {}
-            pid = state.get("bot_pid")
+            # 1. Intentar obtener PID del proceso gestionado o del archivo de estado
+            pid = None
+            if self._bot_proc and self._bot_proc.poll() is None:
+                pid = self._bot_proc.pid
+            else:
+                state = read_state() or self._last_state or {}
+                pid = state.get("bot_pid")
+            
             if pid and self._pid_alive(pid):
                 try:
+                    # Señal de terminación (SIGTERM - 15)
                     os.kill(int(pid), signal.SIGTERM)
+                    # Pequeña espera para cierre limpio
+                    self.root.after(300, lambda: self._force_kill_if_alive(pid))
                 except Exception:
                     pass
+
+    def _force_kill_if_alive(self, pid):
+        """Si el búnker sigue vivo tras el aviso, lo fulminamos (SIGKILL - 9)."""
+        if self._pid_alive(pid):
+            try:
+                os.kill(int(pid), signal.SIGKILL)
+                self.vars["evento"].set("💥 Búnker forzado a cerrar (SIGKILL)")
+            except:
+                pass
+        self._refresh_state() # Forzar actualización visual del cierre
 
     @staticmethod
     def _pid_alive(pid):
@@ -241,7 +260,7 @@ class ArgosControlConsole:
         env["ARGOS_STRATEGY_OVERRIDE"] = self.strategy_var.get().strip().lower()
         os.makedirs(os.path.dirname(BOT_LOG_FILE), exist_ok=True)
         with open(BOT_LOG_FILE, "ab") as log_file:
-            subprocess.Popen(
+            self._bot_proc = subprocess.Popen(
                 [LAUNCHER_SCRIPT, "todo"],
                 cwd=ROOT_DIR,
                 env=env,

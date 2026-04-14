@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -190,6 +191,17 @@ class ArgosControlConsole:
             self.vars["bot"].set("▶️ Solicitando reanudación...")
             
         self.root.update_idletasks()
+
+        # Mejora de cierre: Si es una parada, enviar señal SIGTERM al PID directamente
+        # para que el búnker despierte de cualquier sleep al instante.
+        if command_type == "stop":
+            state = read_state() or self._last_state or {}
+            pid = state.get("bot_pid")
+            if pid and self._pid_alive(pid):
+                try:
+                    os.kill(int(pid), signal.SIGTERM)
+                except Exception:
+                    pass
 
     @staticmethod
     def _pid_alive(pid):

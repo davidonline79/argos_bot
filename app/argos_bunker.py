@@ -3,6 +3,7 @@
 import os
 import random
 import select
+import signal
 import sys
 import time
 from collections import deque
@@ -119,6 +120,9 @@ class ArgosBunker:
         self.resultado_validator = ResultadoValidator(self.ojo_visual, self.mano, self.teclado)
         self.session = SessionManager(self.teclado, self.ojo_visual)
         self.vela_sync = VelaSync(timeframe=cfg.TIMEFRAME, zona_horaria=cfg.ZONA_HORARIA)
+        
+        # Configuración de señales
+        self._setup_signals()
 
         # Estado de sesión
         self.saldo_inicial = 0.0
@@ -729,6 +733,17 @@ class ArgosBunker:
         print("✅ Par revalidado. Continuando...")
         return False
 
+    def _setup_signals(self):
+        """Prepara el búnker para responder de manera inmediata a señales externas."""
+        def handle_stop(sig, frame):
+            if not self._salir_solicitado:
+                print(f"\n⚡ Señal {sig} (Stop/Interrumpir) detectada. Cerrando sesión de inmediato...")
+                self._salir_solicitado = True
+        
+        # Registrar para SIGINT (Ctrl+C) y SIGTERM (del sistema/consola)
+        signal.signal(signal.SIGINT, handle_stop)
+        signal.signal(signal.SIGTERM, handle_stop)
+
     def _procesar_comando_control(self):
         comando = self.control_bridge.read_command()
         if not comando:
@@ -993,7 +1008,15 @@ class ArgosBunker:
                 estrategia_actual=str(getattr(getattr(self, 'estrategia', None), 'nombre', '-')),
             )
             self._publicar_estado_control('DESCANSO', len(ticks), stake_render, pw_, pl_)
-            time.sleep(1.0)
+            
+            # Descanso reactivo: dormir en bloques de 0.1s para detectar cierre al instante
+            for _ in range(10):
+                if self._salir_solicitado:
+                    break
+                time.sleep(0.1)
+            
+            if self._salir_solicitado:
+                break
 
         print("\n✅ Descanso completado. Continuando...")
 

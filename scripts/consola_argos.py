@@ -211,6 +211,15 @@ class ArgosControlConsole:
                     self.root.after(300, lambda: self._force_kill_if_alive(pid))
                 except Exception:
                     pass
+        elif command_type in ["pause", "resume"]:
+            # Mejora de reactividad: Enviar SIGUSR1 para interrumpir cualquier sleep del búnker
+            state = read_state() or self._last_state or {}
+            pid = state.get("bot_pid")
+            if pid and self._pid_alive(pid) and hasattr(signal, 'SIGUSR1'):
+                try:
+                    os.kill(int(pid), signal.SIGUSR1)
+                except Exception:
+                    pass
 
     def _force_kill_if_alive(self, pid):
         """Si el búnker sigue vivo tras el aviso, lo fulminamos (SIGKILL - 9)."""

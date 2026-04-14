@@ -744,6 +744,15 @@ class ArgosBunker:
         signal.signal(signal.SIGINT, handle_stop)
         signal.signal(signal.SIGTERM, handle_stop)
 
+        # Señal de "despertar" (SIGUSR1) para Pausa/Reanudación instantánea
+        def handle_wake(sig, frame):
+            # No hace nada, el mero hecho de recibir la señal interrumpe el time.sleep()
+            # y permite que el bucle continúe a la siguiente instrucción (_procesar_comando_control)
+            pass
+
+        if hasattr(signal, 'SIGUSR1'):
+            signal.signal(signal.SIGUSR1, handle_wake)
+
     def _procesar_comando_control(self):
         comando = self.control_bridge.read_command()
         if not comando:

@@ -137,19 +137,16 @@ class ArgosControlConsole:
 
         self.btn_start = ttk.Button(acciones, text="Activar bot", command=self._start_bot)
         self.btn_start.grid(row=1, column=0, sticky="ew", padx=(0, 8))
-        ttk.Button(acciones, text="Cerrar bot", command=lambda: self._send_simple("stop")).grid(
-            row=1, column=1, sticky="ew", padx=8
-        )
+        self.btn_stop = ttk.Button(acciones, text="Cerrar bot", command=lambda: self._send_simple("stop"))
+        self.btn_stop.grid(row=1, column=1, sticky="ew", padx=8)
         ttk.Button(acciones, text="Activar navegador", command=self._start_browser).grid(
             row=1, column=2, sticky="ew", padx=(8, 0)
         )
-
-        ttk.Button(acciones, text="Pausar", command=lambda: self._send_simple("pause")).grid(
-            row=2, column=0, sticky="ew", padx=(0, 8), pady=(8, 0)
-        )
-        ttk.Button(acciones, text="Reanudar", command=lambda: self._send_simple("resume")).grid(
-            row=2, column=1, sticky="ew", padx=8, pady=(8, 0)
-        )
+ 
+        self.btn_pause = ttk.Button(acciones, text="Pausar", command=lambda: self._send_simple("pause"))
+        self.btn_pause.grid(row=2, column=0, sticky="ew", padx=(0, 8), pady=(8, 0))
+        self.btn_resume = ttk.Button(acciones, text="Reanudar", command=lambda: self._send_simple("resume"))
+        self.btn_resume.grid(row=2, column=1, sticky="ew", padx=8, pady=(8, 0))
         ttk.Button(acciones, text="Cerrar navegador", command=self._stop_browser).grid(
             row=2, column=2, sticky="ew", padx=(8, 0), pady=(8, 0)
         )
@@ -173,7 +170,26 @@ class ArgosControlConsole:
             )
 
     def _send_simple(self, command_type):
+        self._last_cmd_sent = command_type
         send_command(command_type)
+        
+        # Feedback inmediato en la UI
+        desc = {
+            "pause": "Pausa",
+            "resume": "Reanudación",
+            "stop": "Cierre",
+            "change_pair": "Cambio de par"
+        }.get(command_type, command_type)
+        
+        self.vars["evento"].set(f"⏳ Enviando comando: {desc}...")
+        if command_type == "stop":
+            self.vars["bot"].set("🛑 Solicitando cierre del búnker...")
+        elif command_type == "pause":
+            self.vars["bot"].set("⏸️ Solicitando pausa...")
+        elif command_type == "resume":
+            self.vars["bot"].set("▶️ Solicitando reanudación...")
+            
+        self.root.update_idletasks()
 
     @staticmethod
     def _pid_alive(pid):

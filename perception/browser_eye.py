@@ -22,8 +22,6 @@ class BrowserEye:
         self.ultimo_precio = None
         self.activos_ws_vistos = set()
         
-        self.conectar()
-
     def conectar(self):
         if self.ws:
             return
@@ -176,6 +174,8 @@ class BrowserEye:
             return False
 
     def get_price(self):
+        if not self.ws:
+            return self.ultimo_precio
         try:
             for _ in range(3):
                 logs = self._recibir_logs_network()

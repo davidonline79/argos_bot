@@ -435,3 +435,9 @@ class CyborgHand:
         if ok:
             time.sleep(random.uniform(0.25, 0.5))
         return ok
+
+    def mirada_humana(self, zona=None, duracion: float = 1.0):
+        """Simula el tiempo de observación humana de una zona."""
+        # Si quisiéramos ser pro, moveríamos el ratón cerca de la zona, 
+        # pero por ahora con el tiempo basta para humanizar el OCR.
+        time.sleep(duracion)

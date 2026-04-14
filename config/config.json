@@ -465,7 +465,7 @@
         "width": 60,
         "height": 871
     },
-    "ARGOS_DEBUGGER_ADDRESS": "127.0.0.1:51134",
+    "ARGOS_DEBUGGER_ADDRESS": "127.0.0.1:53901",
     "ZONA_BOTON_OPERACIONES": {
         "top": 68,
         "left": 1840,

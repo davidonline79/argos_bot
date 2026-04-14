@@ -128,8 +128,8 @@ class ArgosBunker:
         self.primer_disparo = True
         self._stake_preparado = None
         self.estado_operativo = "Inicializando sesión"
-        self._motivo_pausa = None
-        self.pausa_activa = False
+        self._motivo_pausa = "Standby inicial"
+        self.pausa_activa = True
         self._stdin_fd = None
         self._stdin_original = None
         self._salir_solicitado = False
@@ -878,13 +878,21 @@ class ArgosBunker:
         )
         return ok
 
-    def _ejecutar_descanso(self, ticks, stake_actual, stake_siguiente):
+    def _ejecutar_descanso(self, ticks, stake_actual, stake_siguiente, resultado_operacion=None):
         """Aplica descanso operativo con preparación de importe y foco en ventanas aleatorias."""
         desc_min, desc_max = self._rango_descanso_operacion()
         tiempo_descanso = int(random.uniform(desc_min, desc_max))
         segundo_preparacion = random.randint(20, 35)
         segundos_restantes_foco = random.randint(5, 10)
-        revisar_operaciones = random.random() < float(getattr(cfg, 'PROB_REVISAR_OPERACIONES_DESCANSO', 0.35))
+        
+        # LÓGICA SITUACIONAL: Probabilidad de revisar el panel según el resultado
+        prob = 0.35 # Base
+        if resultado_operacion == 'L':
+            prob = 0.85 # Un humano suele revisar más tras una pérdida
+        elif resultado_operacion == 'W':
+            prob = 0.20 # Confiado, lo mira menos
+            
+        revisar_operaciones = random.random() < prob
         intervalo_revision = int(getattr(cfg, 'INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG', 25))
         max_revisiones = int(getattr(cfg, 'MAX_REVISIONES_OPERACIONES_DESCANSO', 3))
 
@@ -997,6 +1005,9 @@ class ArgosBunker:
 
         try:
             time.sleep(random.uniform(0.35, 0.75))
+            # Simular mirada humana leyendo la zona del historial antes/durante el proceso
+            self.mano.mirada_humana(zona_ult, duracion=random.uniform(1.2, 2.8))
+            
             info = self.ojo_visual.leer_ultima_operacion_historial()
             if info:
                 estado = info.get('estado_estimado') or '?'
@@ -1041,16 +1052,21 @@ class ArgosBunker:
         # para no interferir con input() en algunos TTY.
         self._activar_lectura_teclas()
 
-        # Selección inicial por defecto: OTC aleatorio con payout >= 92%.
-        self._rotar_par(motivo="selección inicial aleatoria OTC >=92%", excluir_actual=False)
-
-        # Verificación defensiva: debe quedar sincronizado tras selección inicial.
-        if not self.engine.sincronizar_par():
-            print("❌ No se pudo validar el par inicial tras selección aleatoria. Abortando sesión.")
+        # --- FASE DE STANDBY (MODO INVISIBLE) ---
+        # El bot se queda esperando aquí hasta que el usuario pulse 'R' o 'Resume'.
+        # El WebSocket está desconectado en este punto.
+        print("\n🕒 Búnker en STANDBY: red desconectada. Pulsa 'R' para activar la operativa.")
+        
+        while self.pausa_activa and not self._salir_solicitado:
+            self._publicar_estado_control('STANDBY', 0, 0.0, 0.0, 0.0) # Mantener consola informada
+            if self._procesar_comando_control():
+                # Si una tecla/comando cambió el estado, salimos de este bucle local
+                if not self.pausa_activa:
+                    break
+            time.sleep(0.5)
+        
+        if self._salir_solicitado:
             return
-
-        # Validación temprana del tiempo objetivo al comenzar sesión.
-        self._asegurar_tiempo_operacion()
 
         pipeline = OperacionPipeline(
             self.estrategia, self.vetos, self.validador_ia, self.resultado_validator,
@@ -1215,15 +1231,21 @@ class ArgosBunker:
                         if isinstance(stake_siguiente, str):
                             stake_siguiente = None
 
-                    self._ejecutar_descanso(ticks, stake, stake_siguiente)
+                    self._ejecutar_descanso(ticks, stake, stake_siguiente, resultado_operacion=res)
 
         finally:
             self._salir_solicitado = True
-            self._registrar_evento_control('Bot detenido')
-            self._publicar_estado_control('DETENIDO', 0, 0.0, 0.0, 0.0, force=True)
+            
+            # Desconectar red
+            self.ojo_radar.desconectar()
+            self.captura.detener_background()
+            
             if self._telegram_listener:
                 self._telegram_listener.stop()
             if self.telegram_listener_local:
                 self.telegram_listener_local.stop()
-            self.captura.detener_background()
             self._desactivar_lectura_teclas()
+            
+            # Informar a la consola de que el bot ha terminado definitivamente
+            self._registrar_evento_control('Bot detenido')
+            self._publicar_estado_control('DETENIDO', 0, 0.0, 0.0, 0.0, force=True)

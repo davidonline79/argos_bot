@@ -201,23 +201,15 @@ class ArgosControlConsole:
 
     def _bot_running(self, state):
         pid = state.get("bot_pid")
-        updated_at = float(state.get("updated_at", 0) or 0)
-        if not state.get("bot_active"):
-            # Fallback por proceso real para evitar dobles arranques con telemetría desfasada.
-            return subprocess.run(
-                ["pgrep", "-f", "python.*main\\.py"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            ).returncode == 0
-        if updated_at and (time.time() - updated_at) > 8:
-            return subprocess.run(
-                ["pgrep", "-f", "python.*main\\.py"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            ).returncode == 0
-        return self._pid_alive(pid)
+        if pid and self._pid_alive(pid):
+            return True
+        # Fallback si no hay PID o el PID guardado murió, buscar por nombre
+        return subprocess.run(
+            ["pgrep", "-f", "python.*main\\.py"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode == 0
 
     def _start_bot(self):
         state = read_state() or {}
@@ -364,32 +356,34 @@ class ArgosControlConsole:
         if has_live_state:
             self._last_state = state.copy()
 
-        effective_state = state if has_live_state else self._last_state
-        activo = bool(effective_state.get("bot_active")) and not stale
+        effective_state = state if has_live_state else (self._last_state.copy() if self._last_state else {})
+        
+        # Deteccion de vida del proceso
+        pid_vivo = self._bot_running(effective_state)
+        
+        # Bot realmente activo = tiene telemetría reciente Y el proceso está vivo
+        bot_realmente_activo = bool(effective_state.get("bot_active")) and not stale and pid_vivo
 
-        if stale:
-            if self.vars["bot"].get() != "Iniciando búnker... (enviado)":
-                status = (
-                    "🔴 Telemetría detenida (mostrando último estado)"
-                    if effective_state
-                    else "⚪ Esperando bot o última sesión cerrada"
-                )
+        if not pid_vivo:
+            status = "⚪ Búnker Inactivo / Cerrado"
+            self.btn_start["state"] = "normal"
+        elif stale:
+            # No sobreescribir si estamos intentando arrancar o cerrar
+            current_status = self.vars["bot"].get()
+            if current_status[:1] not in ["🔄", "🛑", "⏸️", "▶️"]:
+                status = "🔴 Telemetría detenida (Bot bloqueado)"
             else:
-                status = "🔄 Iniciando búnker... (esperando respuesta)"
+                status = current_status
         else:
-            status = "🟢 Bot activo" if activo else "⚪ Esperando bot o última sesión cerrada"
+            status = "🟢 Bot activo" if bot_realmente_activo else "⚪ Búnker Standby / Pausado"
             status += f" | act. hace {max(0, int(age))}s"
         
         self.vars["bot"].set(status)
-        
-        # Re-habilitar botón si el bot ya está activo o si el búnker no existe
-        if activo or not self._bot_running(effective_state):
-             self.btn_start["state"] = "normal"
 
         browser_info = obtener_navegador_debug_activo(silencioso=True)
         if browser_info:
             # Solo marcamos como Conectado si el bot dice estarlo Y la telemetría no es vieja
-            ws_real = bool(effective_state.get("ws_conectado")) and activo
+            ws_real = bool(effective_state.get("ws_conectado")) and bot_realmente_activo
             ws_estado = "🟢 Activo (Conectado)" if ws_real else "🔴 Desconectado"
             browser_status = f"Navegador: ABIERTO | WebSocket: {ws_estado} | Port: {browser_info.get('debugger_address', '-')}"
         else:

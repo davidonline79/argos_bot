@@ -137,6 +137,8 @@ ZONA_VELA_COLOR = _config_json.get('ZONA_VELA_COLOR', None)
 ZONA_BOTON_OPERACIONES = _config_json.get('ZONA_BOTON_OPERACIONES', None)
 # Zona OCR de la fila de la última operación en el panel abierto.
 ZONA_ULTIMA_OPERACION = _config_json.get('ZONA_ULTIMA_OPERACION', None)
+# Zona OCR del payout del par seleccionado actualmente (sin abrir lista)
+ZONA_PAYOUT_ACTIVO = _config_json.get('ZONA_PAYOUT_ACTIVO', None)
 # Probabilidad de revisión humana aleatoria durante descansos [0..1].
 PROB_REVISAR_OPERACIONES_DESCANSO = float(os.getenv(
     "PROB_REVISAR_OPERACIONES_DESCANSO",

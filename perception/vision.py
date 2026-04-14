@@ -95,6 +95,25 @@ class AssetVerifier:
             print(f"⚠️ OCR posición lista: {e}")
             return None
 
+    def leer_payout_activo(self, zona_payout: dict | None = None) -> float | None:
+        """Lee el porcentaje de pago actual en pantalla sin abrir la lista."""
+        zona = zona_payout or getattr(cfg, 'ZONA_PAYOUT_ACTIVO', None)
+        if not zona: return None
+        try:
+            img = np.array(self.sct.grab(zona))
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            resized = cv2.resize(gray, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+            _, thresh = cv2.threshold(resized, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+            texto = pytesseract.image_to_string(thresh, config='--oem 3 --psm 7')
+            numeros = re.findall(r'\d+', texto)
+            if numeros:
+                valor = float(numeros[0])
+                return valor if 50.0 <= valor <= 100.0 else None
+            return None
+        except Exception as e:
+            print(f"⚠️ OCR payout activo: {e}")
+            return None
+
     def leer_tiempo_actual(self, zona_tiempo: dict | None = None) -> str | None:
         """Lee el tiempo mostrado en pantalla (ej. 00:00:03) usando OCR."""
         zona = zona_tiempo or getattr(cfg, 'ZONA_TIEMPO_ACTUAL', None)

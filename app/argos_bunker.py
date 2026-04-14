@@ -1048,9 +1048,22 @@ class ArgosBunker:
         )
         self._publicar_estado_control('INICIO', 0, 0.0, 0.0, 0.0, force=True)
 
-        # Activar lectura de teclas después de los inputs interactivos,
-        # para no interferir con input() en algunos TTY.
         self._activar_lectura_teclas()
+
+        # Verificación inicial de payout (v2.0 - Lógica humana)
+        payout_ini = self.ojo_visual.leer_payout_activo()
+        if payout_ini and payout_ini >= 92:
+            # Si el payout es óptimo, un humano no siempre rotaría al entrar
+            if random.random() < 0.7:
+                print(f"✅ Payout inicial óptimo ({payout_ini:.0f}%). Manteniendo par actual por comportamiento humano.")
+                if hasattr(self, 'gestor'):
+                    self.gestor.actualizar_payout(payout_ini)
+                cfg.PAYOUT = payout_ini
+            else:
+                self._rotar_par(motivo="payout OK (>=92%) pero rotación humana aleatoria", excluir_actual=False)
+        else:
+            payout_str = f"{payout_ini:.0f}%" if payout_ini else "desconocido"
+            self._rotar_par(motivo=f"payout inicial {payout_str} (<92%). Seleccionando par nuevo >=92%", excluir_actual=False)
 
         # --- FASE DE STANDBY (MODO INVISIBLE) ---
         # El bot se queda esperando aquí hasta que el usuario pulse 'R' o 'Resume'.

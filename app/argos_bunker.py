@@ -804,7 +804,7 @@ class ArgosBunker:
                         self.gestor.umbral_satisfaccion_profit_pct = umbral
                         mensajes.append(f"Umbral={umbral:.2f}%")
                     else:
-                        mensajes.append('Umbral inválido (debe ser 0-5%)') or 0),
+                        mensajes.append('Umbral inválido (debe ser 0-5%)')
 
                 hay_masa = 'masaniello_totales' in data or 'masaniello_objetivo' in data
                 if hay_masa:

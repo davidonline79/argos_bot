@@ -135,9 +135,8 @@ class ArgosControlConsole:
         )
         combo.grid(row=0, column=1, columnspan=2, sticky="ew", padx=(8, 0), pady=(0, 8))
 
-        ttk.Button(acciones, text="Activar bot", command=self._start_bot).grid(
-            row=1, column=0, sticky="ew", padx=(0, 8)
-        )
+        self.btn_start = ttk.Button(acciones, text="Activar bot", command=self._start_bot)
+        self.btn_start.grid(row=1, column=0, sticky="ew", padx=(0, 8))
         ttk.Button(acciones, text="Cerrar bot", command=lambda: self._send_simple("stop")).grid(
             row=1, column=1, sticky="ew", padx=8
         )
@@ -231,9 +230,12 @@ class ArgosControlConsole:
                 start_new_session=True,
             )
         self.vars["evento"].set(
-            f"Solicitud de arranque enviada desde consola ({env['ARGOS_STRATEGY_OVERRIDE']})"
+            f"Solicitud de arranque enviada ({env['ARGOS_STRATEGY_OVERRIDE']})"
         )
-        messagebox.showinfo("Argos Control", "Arranque del bot solicitado. Revisa el estado en unos segundos.")
+        # Feedback inmediato para evitar dobles clics
+        self.btn_start["state"] = "disabled"
+        self.vars["bot"].set("🔄 Iniciando búnker... (enviado)")
+        self.root.update_idletasks()
 
     def _start_browser(self):
         subprocess.Popen(
@@ -350,15 +352,23 @@ class ArgosControlConsole:
         activo = bool(effective_state.get("bot_active")) and not stale
 
         if stale:
-            status = (
-                "Telemetria en pausa, mostrando ultimo estado"
-                if effective_state
-                else "Esperando bot o ultima sesion cerrada"
-            )
+            if self.vars["bot"].get() != "Iniciando búnker... (enviado)":
+                status = (
+                    "🔴 Telemetría detenida (mostrando último estado)"
+                    if effective_state
+                    else "⚪ Esperando bot o última sesión cerrada"
+                )
+            else:
+                status = "🔄 Iniciando búnker... (esperando respuesta)"
         else:
-            status = "Bot activo" if activo else "Esperando bot o ultima sesion cerrada"
-            status += f" | actualizacion hace {max(0, int(age))}s"
+            status = "🟢 Bot activo" if activo else "⚪ Esperando bot o última sesión cerrada"
+            status += f" | act. hace {max(0, int(age))}s"
+        
         self.vars["bot"].set(status)
+        
+        # Re-habilitar botón si el bot ya está activo o si el búnker no existe
+        if activo or not self._bot_running(effective_state):
+             self.btn_start["state"] = "normal"
 
         browser_info = obtener_navegador_debug_activo(silencioso=True)
         if browser_info:

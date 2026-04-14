@@ -50,6 +50,9 @@ class MasanielloNormal:
         self.limite_perdida_vuelta = self.caja_inicial * 0.20
         self.perdida_acumulada = 0.0
 
+        # Lógica humana: Umbral de satisfacción (Evitar trades ridículos al final)
+        self.umbral_satisfaccion_profit_pct = 0.25
+
     def actualizar_payout(self, payout: float):
         """Actualiza el payout en caliente (ej. al cambiar de par).
 
@@ -110,6 +113,17 @@ class MasanielloNormal:
         
         fraccion = (P_actual - P_falla) / P_actual
         stake_exacto = self.caja_actual * fraccion
+
+        # --- LÓGICA HUMANA: SATISFACCIÓN TEMPRANA ---
+        if self.objetivo_ganancia_pct_total is not None and W == 1:
+            pct_actual = ((self.caja_actual - self.caja_inicial) / self.caja_inicial) * 100.0
+            distancia_objetivo = self.objetivo_ganancia_pct_total - pct_actual
+            
+            if distancia_objetivo <= self.umbral_satisfaccion_profit_pct:
+                print(f"✅ Satisfacción humana alcanzada! Beneficio actual {pct_actual:.2f}% (Objetivo {self.objetivo_ganancia_pct_total}%).")
+                print(f"   Distancia {distancia_objetivo:.2f}% <= Umbral {self.umbral_satisfaccion_profit_pct}%. Evitando trade insignificante.")
+                return "VUELTA_EXITOSA"
+        # --------------------------------------------
 
         if W != 1:
             self._objetivo_ganancia_pct_cierre_actual = None

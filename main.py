@@ -12,6 +12,7 @@ except Exception:
 from app.argos_bunker import ArgosBunker
 from app.bootstrap import asegurar_navegador_debug_activo
 from config import config as cfg
+from utils.entorno import preparar_entorno_operativo
 
 
 _LOCK_FD = None
@@ -48,6 +49,7 @@ if __name__ == "__main__":
     if not _adquirir_lock_instancia_unica():
         sys.exit(1)
     try:
+        preparar_entorno_operativo()
         cfg.validar_configuracion()
         if asegurar_navegador_debug_activo() is None:
             sys.exit(1)

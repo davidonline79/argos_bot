@@ -51,6 +51,10 @@ class MasanielloNormal:
         self._stake_actual = None
         self._recalcular_stake = True
         
+        self.umbral_casi_perdida_pct = float(umbral_casi_ganada_pct)
+        if self.umbral_casi_perdida_pct < 0:
+            self.umbral_casi_perdida_pct = 0.0
+
         # Pilar de Seguridad: Stop Loss 20%
         self.limite_perdida_vuelta = self.caja_inicial * 0.20
         self.perdida_acumulada = 0.0
@@ -102,7 +106,17 @@ class MasanielloNormal:
         if W <= 0: return "VUELTA_EXITOSA"
         if E < W: return "VUELTA_FALLIDA"
 
-        # 3. Humanización: si ya estamos lo suficientemente cerca del objetivo de
+        # 3. Verificación de casi-perdida: si faltan ≤ umbral para stop loss, abortar
+        if self.umbral_casi_perdida_pct > 0:
+            faltante_perdida_pct = (self.limite_perdida_vuelta - self.perdida_acumulada) / self.caja_inicial * 100.0
+            if faltante_perdida_pct <= self.umbral_casi_perdida_pct:
+                print(
+                    f"⚠️ Casi pérdida: falta {faltante_perdida_pct:.3f}% ≤ umbral {self.umbral_casi_perdida_pct:.2f}%"
+                    f" → abortando vuelta por riesgo"
+                )
+                return "VUELTA_ABORTADA_POR_RIESGO"
+
+        # 4. Humanización: si ya estamos lo suficientemente cerca del objetivo de
         #    ganancia (dentro del umbral configurable), dar la vuelta por exitosa
         #    sin necesitar la última operación.
         if (

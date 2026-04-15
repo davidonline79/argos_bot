@@ -7,25 +7,27 @@ import signal
 import socket
 import subprocess
 import time
+from pathlib import Path
 
 
 POCKETOPTION_URL = "https://pocketoption.com/es/cabinet/demo-quick-high-low/"
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOGS_DIR = os.path.join(ROOT_DIR, "logs")
-STATE_FILE = os.path.join(LOGS_DIR, "browser_launcher_state.json")
-CONFIG_JSON = os.path.join(ROOT_DIR, "config", "config.json")
-SCRIPT_REL_PATH = os.path.join("scripts", "abrir_navegador_debug.py")
+ROOT_DIR = Path(__file__).resolve().parent.parent
+LOGS_DIR = ROOT_DIR / "logs"
+STATE_FILE = LOGS_DIR / "browser_launcher_state.json"
+CONFIG_JSON = ROOT_DIR / "config" / "config.json"
+SCRIPT_REL_PATH = Path("scripts") / "abrir_navegador_debug.py"
 
 
 def _asegurar_logs_dir() -> None:
-    os.makedirs(LOGS_DIR, exist_ok=True)
+    """Asegura que el directorio de logs exista."""
+    LOGS_DIR.mkdir(exist_ok=True)
 
 
 def _persistir_debugger_address(address: str) -> None:
     """Guarda la dirección de debugging activa para reutilizarla en otros procesos."""
     try:
         cfg = {}
-        if os.path.exists(CONFIG_JSON):
+        if CONFIG_JSON.exists():
             with open(CONFIG_JSON, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
         cfg["ARGOS_DEBUGGER_ADDRESS"] = address
@@ -36,12 +38,14 @@ def _persistir_debugger_address(address: str) -> None:
 
 
 def _persistir_estado_navegador(estado: dict) -> None:
+    """Persiste el estado del navegador en archivo JSON."""
     _asegurar_logs_dir()
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(estado, f, indent=2)
 
 
 def _leer_estado_navegador() -> dict | None:
+    """Lee el estado del navegador desde archivo JSON."""
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -51,17 +55,19 @@ def _leer_estado_navegador() -> dict | None:
 
 
 def _limpiar_estado_navegador(helper_pid: int | None = None) -> None:
+    """Limpia el estado del navegador si corresponde al helper_pid especificado."""
     estado = _leer_estado_navegador()
     if helper_pid is not None and estado and int(estado.get("helper_pid", -1)) != int(helper_pid):
         return
     try:
-        if os.path.exists(STATE_FILE):
-            os.remove(STATE_FILE)
+        if STATE_FILE.exists():
+            STATE_FILE.unlink()
     except Exception:
         pass
 
 
 def _proceso_esta_vivo(pid: int | None) -> bool:
+    """Verifica si un proceso está vivo por su PID."""
     if not pid or int(pid) <= 0:
         return False
     try:
@@ -72,6 +78,7 @@ def _proceso_esta_vivo(pid: int | None) -> bool:
 
 
 def _debugger_address_activo(address: str, timeout: float = 0.35) -> bool:
+    """Verifica si una dirección de debugger está activa y responde."""
     if not address or ":" not in address:
         return False
     host, port_txt = address.rsplit(":", 1)

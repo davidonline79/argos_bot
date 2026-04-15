@@ -49,6 +49,7 @@ class ArgosControlConsole:
             "historial": tk.StringVar(value="-"),
             "riesgo": tk.StringVar(value="-"),
             "evento": tk.StringVar(value="-"),
+            "websocket": tk.StringVar(value="🔴 Desconectado"),
         }
         self._last_state: dict = {}
         self.estrategias = estrategias_disponibles()
@@ -102,6 +103,7 @@ class ArgosControlConsole:
             1,
             "Mercado",
             [
+                ("WebSocket", "websocket"),
                 ("Fase", "mercado"),
                 ("Stake", "stake"),
                 ("Escenarios", "escenarios"),
@@ -272,6 +274,7 @@ class ArgosControlConsole:
             ("Take-profit %", "take_profit_pct", state.get("take_profit_pct", "")),
             ("Masaniello totales", "masaniello_totales", state.get("masaniello_totales", "")),
             ("Masaniello objetivo", "masaniello_objetivo", state.get("masaniello_objetivo", "")),
+            ("Umbral casi-ganada %", "masaniello_casi_ganada_pct", state.get("masaniello_casi_ganada_pct", "")),
         ]
 
         for idx, (label, key, value) in enumerate(fields):
@@ -307,14 +310,16 @@ class ArgosControlConsole:
             self._last_state = shown
             self.vars["riesgo"].set(
                 f"SL {shown.get('stop_loss_pct', '-')}% | TP {shown.get('take_profit_pct', '-')}% | "
-                f"Masaniello {shown.get('masaniello_totales', '-')} / {shown.get('masaniello_objetivo', '-')}"
+                f"Masaniello {shown.get('masaniello_totales', '-')} / {shown.get('masaniello_objetivo', '-')} | "
+                f"Casi-ganada \u2264{shown.get('masaniello_casi_ganada_pct', '-')}%"
             )
             self.vars["evento"].set(
                 "Configuracion enviada: "
                 f"SL={shown.get('stop_loss_pct', '-')}% | "
                 f"TP={shown.get('take_profit_pct', '-')}% | "
                 f"Masaniello={shown.get('masaniello_totales', '-')}"
-                f"/{shown.get('masaniello_objetivo', '-')}"
+                f"/{shown.get('masaniello_objetivo', '-')} | "
+                f"Umbral={shown.get('masaniello_casi_ganada_pct', '-')}%"
             )
 
             dialog.destroy()
@@ -377,6 +382,20 @@ class ArgosControlConsole:
             self.vars["pl"].set(f"{float(profit_pct):+.2f}% ({float(profit_usd):+.2f}$)")
         self.vars["vuelta"].set(str(effective_state.get("vuelta", "-")))
         self.vars["estrategia"].set(str(effective_state.get("estrategia", "-")))
+        # Estado del WebSocket con indicador visual claro
+        ws_conectado = bool(effective_state.get("ws_conectado"))
+        pausa_activa = bool(effective_state.get("pausa_activa"))
+        bot_active = bool(effective_state.get("bot_active")) and not stale
+        if ws_conectado and bot_active and not pausa_activa:
+            ws_texto = "🟢 Conectado"
+        elif pausa_activa:
+            ws_texto = "⏸️ Desconectado (pausa)"
+        elif not bot_active:
+            ws_texto = "🔴 Desconectado (bot inactivo)"
+        else:
+            ws_texto = "🔴 Desconectado"
+        self.vars["websocket"].set(ws_texto)
+
         self.vars["activo"].set(str(effective_state.get("activo", "-")))
         fase = str(effective_state.get("fase", "-"))
         ticks = effective_state.get("ticks_len")
@@ -389,6 +408,7 @@ class ArgosControlConsole:
             self.vars["escenarios"].set("-")
         else:
             self.vars["escenarios"].set(f"Si gana {float(pw):+.2f}% | Si pierde {float(pl):+.2f}%")
+
         self.vars["estado"].set(str(effective_state.get("estado_operativo", "-")))
         self.vars["resumen"].set(
             f"Marcador: {effective_state.get('marcador', '-')} | Operaciones cerradas: {effective_state.get('operaciones_cerradas', '-') }"
@@ -398,7 +418,8 @@ class ArgosControlConsole:
         )
         self.vars["riesgo"].set(
             f"SL {effective_state.get('stop_loss_pct', '-')}% | TP {effective_state.get('take_profit_pct', '-')}% | "
-            f"Masaniello {effective_state.get('masaniello_totales', '-')} / {effective_state.get('masaniello_objetivo', '-')}"
+            f"Masaniello {effective_state.get('masaniello_totales', '-')} / {effective_state.get('masaniello_objetivo', '-')} | "
+            f"Casi-ganada \u2264{effective_state.get('masaniello_casi_ganada_pct', '-')}%"
         )
         if effective_state:
             evento = str(effective_state.get("control_evento", "-"))

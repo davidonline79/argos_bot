@@ -20,7 +20,7 @@ from perception.vision import AssetVerifier
 from action.interaction import CyborgHand
 from action.teclado_numerico import TecladoNumerico
 
-from core.masaniello_demo import MasanielloNormal
+from core.masaniello import MasanielloNormal
 from core.estrategias import cargar_estrategia, seleccionar_estrategia
 from core.market_analyzer import MarketFilter, SRDetector
 from core.historico_sr import HistoricoZonasSR
@@ -124,6 +124,8 @@ class ArgosBunker:
         self._stop_loss_sesion_pct = float(cfg.STOP_LOSS_SESION_PCT)
         self._take_profit_sesion_pct = float(cfg.TAKE_PROFIT_SESION_PCT)
         self._ultimo_evento_control = "Bot inicializado"
+        # Contador de rechazos consecutivos por RSI para rotar de par
+        self._vetos_rsi_consecutivos = 0
 
     def _reset_control_par(self, par_id=None):
         """Resetea contadores del par actual tras una rotación/sincronización."""
@@ -134,6 +136,7 @@ class ArgosBunker:
         self._par_perdidas_consecutivas = 0
         self._par_perdidas_total = 0
         self._perdidas_rot = 0
+        self._vetos_rsi_consecutivos = 0  # resetear al cambiar de par
         # Al cambiar de par, invalida cache de verificación de tiempo.
         self._tiempo_verificado_par_id = None
         self._tiempo_verificado_objetivo = None
@@ -203,16 +206,18 @@ class ArgosBunker:
 
     @staticmethod
     def _preguntar_config_masaniello() -> tuple[int, int]:
-        """Pregunta siempre configuración Masaniello. Default: 11/3."""
+        """Pregunta siempre configuración Masaniello. Default: 10/3."""
+        totales_def = int(getattr(cfg, 'MASANIELLO_TOTALES', 10))
+        objetivo_def = int(getattr(cfg, 'MASANIELLO_OBJETIVO', 3))
         if os.getenv("ARGOS_USE_CONTROL_CONSOLE", "0") == "1":
-            print("✅ Masaniello configurado en 10/4 (modo consola)")
-            return 10, 4
+            print(f"✅ Masaniello configurado en {totales_def}/{objetivo_def} (modo consola)")
+            return totales_def, objetivo_def
 
         while True:
-            entrada = input("⚙️ Configuración Masaniello [totales/objetivo] (default 10/4): ").strip()
+            entrada = input(f"⚙️ Configuración Masaniello [totales/objetivo] (default {totales_def}/{objetivo_def}): ").strip()
             if not entrada:
-                print("✅ Masaniello configurado en 10/4 (default)")
-                return 10, 4
+                print(f"✅ Masaniello configurado en {totales_def}/{objetivo_def} (default)")
+                return totales_def, objetivo_def
 
             partes = ArgosBunker._parse_entrada_par(entrada)
 
@@ -226,7 +231,8 @@ class ArgosBunker:
                 print(f"✅ Masaniello configurado en {totales}/{objetivo}")
                 return totales, objetivo
             except Exception:
-                print("⚠️ Formato inválido. Usa por ejemplo: 11/3")
+                print("⚠️ Formato inválido. Usa por ejemplo: 10/3")
+
 
     @staticmethod
     def _parse_entrada_par(entrada: str) -> list[str]:
@@ -646,6 +652,7 @@ class ArgosBunker:
             'take_profit_pct': float(self._take_profit_sesion_pct),
             'masaniello_totales': int(getattr(gestor, 'totales', 0) or 0),
             'masaniello_objetivo': int(getattr(gestor, 'objetivo', 0) or 0),
+            'masaniello_casi_ganada_pct': float(getattr(gestor, 'umbral_casi_ganada_pct', 0.15)),
             'marcador': f"{historial.count('W')}W - {historial.count('L')}L",
             'historial_vueltas': ' | '.join(self.historial_vueltas[-5:]) if self.historial_vueltas else '-',
             'control_evento': self._ultimo_evento_control,
@@ -737,22 +744,33 @@ class ArgosBunker:
 
                 hay_masa = 'masaniello_totales' in data or 'masaniello_objetivo' in data
                 if hay_masa:
-                    totales = _to_int(data.get('masaniello_totales', getattr(self.gestor, 'totales', 11)))
+                    totales = _to_int(data.get('masaniello_totales', getattr(self.gestor, 'totales', 10)))
                     objetivo = _to_int(data.get('masaniello_objetivo', getattr(self.gestor, 'objetivo', 3)))
                     if totales > 0 and objetivo > 0 and objetivo <= totales:
                         payout_pct = float(getattr(self.gestor, 'payout_rate', cfg.PAYOUT / 100.0) * 100.0)
                         saldo_base = float(getattr(self.gestor, 'caja_actual', self.saldo_inicial) or self.saldo_inicial)
+                        # Preservar umbral casi_ganada actual o leer el nuevo del payload
+                        nuevo_umbral = _to_float(data['masaniello_casi_ganada_pct']) if 'masaniello_casi_ganada_pct' in data else float(getattr(self.gestor, 'umbral_casi_ganada_pct', 0.15))
                         self.gestor = MasanielloNormal(
                             caja_inicial=saldo_base,
                             payout=payout_pct,
                             totales=totales,
                             objetivo=objetivo,
                             objetivo_ganancia_pct_total=self._take_profit_sesion_pct,
+                            umbral_casi_ganada_pct=nuevo_umbral,
                         )
                         self._stake_preparado = None
                         mensajes.append(f"Masaniello reiniciado en {totales}/{objetivo}")
                     else:
                         mensajes.append('Masaniello inválido (objetivo debe ser <= totales)')
+                elif 'masaniello_casi_ganada_pct' in data:
+                    # Actualizar solo el umbral sin reiniciar el ciclo
+                    nuevo_umbral = _to_float(data['masaniello_casi_ganada_pct'])
+                    if 0 <= nuevo_umbral <= 5.0:
+                        self.gestor.umbral_casi_ganada_pct = nuevo_umbral
+                        mensajes.append(f"Umbral casi-ganada={nuevo_umbral:.2f}%")
+                    else:
+                        mensajes.append('Umbral casi-ganada inválido (debe ser entre 0 y 5)')
                 if mensajes:
                     self.estado_operativo = 'Configuracion actualizada desde consola'
                     self._registrar_evento_control(' | '.join(mensajes))
@@ -822,29 +840,20 @@ class ArgosBunker:
         tiempo_descanso = int(random.uniform(desc_min, desc_max))
         segundo_preparacion = random.randint(20, 35)
         segundos_restantes_foco = random.randint(5, 10)
-        revisar_operaciones = random.random() < float(getattr(cfg, 'PROB_REVISAR_OPERACIONES_DESCANSO', 0.35))
+        revisar_operaciones = random.random() < float(getattr(cfg, 'PROB_REVISAR_OPERACIONES_DESCANSO', 0.25))
         intervalo_revision = int(getattr(cfg, 'INTERVALO_REVISION_OPERACIONES_DESCANSO_SEG', 25))
-        max_revisiones = int(getattr(cfg, 'MAX_REVISIONES_OPERACIONES_DESCANSO', 3))
 
+        # Un humano mira el historial COMO MUCHO una vez por descanso.
+        # Planificamos el momento de esa unica revision dentro de una ventana
+        # aleatoria (ni al principio ni al final del descanso).
         revisiones_programadas = []
-        if revisar_operaciones:
-            inicio = 8
-            fin = max(9, tiempo_descanso - 8)
-            if fin > inicio:
-                t = inicio
-                while t <= fin and len(revisiones_programadas) < max_revisiones:
-                    # Distribución Gaussiana para tiempos más naturales (sigma=4s)
-                    jitter = int(random.gauss(0, 4))
-                    ts = min(fin, max(inicio, t + jitter))
-                    # Garantizar separación mínima de 6s entre revisiones
-                    if not revisiones_programadas or ts > revisiones_programadas[-1] + 6:
-                        revisiones_programadas.append(ts)
-                    intervalo_var = max(10, intervalo_revision + int(random.gauss(0, 5)))
-                    t += intervalo_var
-
-            # Fallback para descansos cortos: al menos una revisión.
-            if not revisiones_programadas:
-                revisiones_programadas = [max(5, tiempo_descanso // 2)]
+        if revisar_operaciones and tiempo_descanso > 20:
+            margen = max(6, tiempo_descanso // 6)
+            ventana_inicio = margen
+            ventana_fin = max(ventana_inicio + 1, tiempo_descanso - margen)
+            jitter = int(random.gauss(0, 4))
+            ts = min(ventana_fin, max(ventana_inicio, (ventana_inicio + ventana_fin) // 2 + jitter))
+            revisiones_programadas = [ts]
 
         idx_revision = 0
         apuesta_preparada_en_descanso = False
@@ -855,7 +864,7 @@ class ArgosBunker:
         print(f"⌨️  Preparación de apuesta programada al segundo {segundo_preparacion} del descanso")
         print(f"🎯 Preparación de foco programada cuando falten {segundos_restantes_foco}s")
         if revisiones_programadas:
-            print(f"🧾 Revisiones de panel programadas en segundos: {revisiones_programadas}")
+            print(f"🧾 Revisión del panel programada en segundo: {revisiones_programadas[0]}")
 
         for seg_restantes in range(tiempo_descanso, 0, -1):
             self._procesar_comando_control()
@@ -920,17 +929,18 @@ class ArgosBunker:
         print("\n✅ Descanso completado. Continuando...")
 
     def _revisar_ultima_operacion_desde_panel(self):
-        """Abre panel, lo mantiene visible un rato y lee última fila por OCR.
+        """Abre el panel de operaciones, lee la última fila y lo cierra.
 
-        Con 20% de probabilidad simula doble-revisión (cierra y vuelve a abrir),
-        imitando comportamiento humano curioso.
+        El panel se abre UNA vez. Con ~25% de probabilidad el bot se queda
+        mirando un poco más (como si releyera) antes de cerrar, pero nunca
+        cierra y vuelve a abrir: eso no es comportamiento humano natural.
         """
         zona_btn = getattr(cfg, 'ZONA_BOTON_OPERACIONES', None)
         zona_ult = getattr(cfg, 'ZONA_ULTIMA_OPERACION', None)
         if not zona_btn or not zona_ult:
             return
 
-        print("\n🧾 Descanso: revisando última operación en panel (comportamiento humano)...")
+        print("\n🧾 Descanso: revisando última operación en panel...")
         self.estado_operativo = "Revisando panel de operaciones"
 
         abierto = self.mano.toggle_panel_operaciones()
@@ -938,32 +948,31 @@ class ArgosBunker:
             print("⚠️ No se pudo abrir panel de operaciones.")
             return
 
-        def _leer_y_mostrar():
-            time.sleep(random.uniform(0.35, 0.75))
+        try:
+            # Pequeña pausa antes de leer (el panel necesita renderizarse)
+            time.sleep(random.uniform(0.3, 0.7))
+
             info = self.ojo_visual.leer_ultima_operacion_historial()
             if info:
                 estado = info.get('estado_estimado') or '?'
                 texto = (info.get('texto') or '').replace('\n', ' | ')
-                print(f"🔎 Última operación panel: estado≈{estado} | {texto}")
+                print(f"🔎 Última operación: estado≈{estado} | {texto}")
             else:
                 print("⚠️ No se pudo leer la última operación del panel.")
-            pausa_humana = random.uniform(1.4, 3.2)
-            print(f"⏳ Manteniendo panel de operaciones abierto {pausa_humana:.1f}s")
-            time.sleep(pausa_humana)
 
-        try:
-            _leer_y_mostrar()
+            # Tiempo natural de lectura
+            pausa_lectura = random.uniform(1.2, 2.8)
 
-            # 20% de probabilidad de doble-revisión (cierra, pausa, vuelve a abrir)
-            if random.random() < 0.20:
-                self.mano.toggle_panel_operaciones()
-                pausa_entre = random.uniform(2.0, 4.5)
-                print(f"👀 Volviendo a revisar operaciones ({pausa_entre:.1f}s)...")
-                time.sleep(pausa_entre)
-                self.mano.toggle_panel_operaciones()
-                _leer_y_mostrar()
+            # ~25%: se queda un rato más mirando, como si releyera
+            if random.random() < 0.25:
+                extra = random.uniform(1.5, 3.0)
+                print(f"👀 Releyendo panel ({pausa_lectura + extra:.1f}s en total)...")
+                pausa_lectura += extra
+
+            time.sleep(pausa_lectura)
         finally:
             self.mano.toggle_panel_operaciones()
+
 
 
     def iniciar(self):
@@ -984,12 +993,14 @@ class ArgosBunker:
 
         totales_masa, objetivo_masa = self._preguntar_config_masaniello()
         self._stop_loss_sesion_pct, self._take_profit_sesion_pct = self._preguntar_riesgo_sesion()
+        umbral_casi_ganada = float(getattr(cfg, 'MASANIELLO_CASI_GANADA_PCT', 0.15))
         self.gestor = MasanielloNormal(
             caja_inicial=self.saldo_inicial,
             payout=cfg.PAYOUT,
             totales=totales_masa,
             objetivo=objetivo_masa,
             objetivo_ganancia_pct_total=self._take_profit_sesion_pct,
+            umbral_casi_ganada_pct=umbral_casi_ganada,
         )
         self._publicar_estado_control('INICIO', 0, 0.0, 0.0, 0.0, force=True)
 
@@ -1139,6 +1150,22 @@ class ArgosBunker:
                     duracion_operacion_seg_override=duracion_operacion_seg,
                 )
 
+                if res is None:
+                    # Operación vetada: comprobar si fue por RSI
+                    motivo_veto = getattr(pipeline, 'ultimo_motivo_veto', None) or ''
+                    if 'RSI' in motivo_veto.upper():
+                        self._vetos_rsi_consecutivos += 1
+                        if self._vetos_rsi_consecutivos > 2:
+                            print(
+                                f"\n🔄 {self._vetos_rsi_consecutivos} rechazos consecutivos por RSI → cambiando de par"
+                            )
+                            self._rotar_par(motivo=f"RSI veto consecutivo x{self._vetos_rsi_consecutivos}", excluir_actual=True)
+                            self._vetos_rsi_consecutivos = 0
+                            self._stake_preparado = None
+                    else:
+                        self._vetos_rsi_consecutivos = 0
+                    continue
+
                 if res in ['W', 'L', 'E']:
                     self.operaciones_cerradas += 1
 
@@ -1178,6 +1205,12 @@ class ArgosBunker:
 
         finally:
             self._salir_solicitado = True
+            # Desconectar WebSocket explícitamente para que Argos Control
+            # refleje ws_conectado=False en cuanto el bot se apague.
+            try:
+                self.ojo_radar.desconectar()
+            except Exception:
+                pass
             self._registrar_evento_control('Bot detenido')
             self._publicar_estado_control('DETENIDO', 0, 0.0, 0.0, 0.0, force=True)
             self.captura.detener_background()

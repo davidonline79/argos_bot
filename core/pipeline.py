@@ -32,6 +32,8 @@ class OperacionPipeline:
         self.historico_sr = historico_sr
         # Grabador de operaciones (opcional)
         self.grabador = GrabadorOperacion(carpeta_salida=cfg.CARPETA_VIDEOS) if cfg.GRABAR_OPERACIONES else None
+        # Último motivo de veto (None si la última operación se ejecutó o no hubo operación)
+        self.ultimo_motivo_veto: str | None = None
 
     def ejecutar(self, senal, stake, ticks, gestor, registro_vuelta,
                  espera_minima_seg_override: float | None = None,
@@ -55,14 +57,18 @@ class OperacionPipeline:
         # 1. Filtros propios de la estrategia
         aprobada, motivo = self.estrategia.validar_senal(senal, ticks)
         if not aprobada:
-            print(f"\n🚫 VETO [{self.estrategia.nombre}] {motivo}")
+            print(f"\n\U0001f6ab VETO [{self.estrategia.nombre}] {motivo}")
+            self.ultimo_motivo_veto = motivo
             return None
 
         # 2. Vetos genéricos de plataforma (S/R, IA)
         aprobada, motivo, prob = self.vetos.validar_cascada(senal, ticks)
         if not aprobada:
-            print(f"\n🚫 VETO {motivo}")
+            print(f"\n\U0001f6ab VETO {motivo}")
+            self.ultimo_motivo_veto = motivo
             return None
+
+        self.ultimo_motivo_veto = None  # operación aprobada
 
         if self.validador_ia.activo:
             print(f"\n✅ IA OK — P(Win)={prob:.1%}")

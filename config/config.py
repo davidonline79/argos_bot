@@ -17,8 +17,15 @@ ARGOS_DEBUGGER_ADDRESS = os.getenv(
 # --- GESTIÓN DE RIESGO ---
 PAYOUT                 = float(os.getenv("PAYOUT",                 "92"))
 MAX_OPERACIONES_SESION = int(os.getenv("MAX_OPERACIONES_SESION", "25"))
-STOP_LOSS_SESION_PCT   = float(os.getenv("STOP_LOSS_SESION_PCT",   "20"))
-TAKE_PROFIT_SESION_PCT = float(os.getenv("TAKE_PROFIT_SESION_PCT", "15"))
+STOP_LOSS_SESION_PCT   = float(os.getenv("STOP_LOSS_SESION_PCT",   str(_config_json.get("STOP_LOSS_SESION_PCT",   20))))
+TAKE_PROFIT_SESION_PCT = float(os.getenv("TAKE_PROFIT_SESION_PCT", str(_config_json.get("TAKE_PROFIT_SESION_PCT", 10))))
+
+# --- MASANIELLO DEFAULTS ---
+MASANIELLO_TOTALES         = int(os.getenv("MASANIELLO_TOTALES",         str(_config_json.get("MASANIELLO_TOTALES",         10))))
+MASANIELLO_OBJETIVO        = int(os.getenv("MASANIELLO_OBJETIVO",        str(_config_json.get("MASANIELLO_OBJETIVO",         3))))
+# Umbral (en %) por debajo del objetivo de ganancia para dar la operativa por ganada.
+# Ejemplo: 0.15 → si falta ≤ 0.15% para el TP, se cierra la vuelta sin forzar la última operación.
+MASANIELLO_CASI_GANADA_PCT = float(os.getenv("MASANIELLO_CASI_GANADA_PCT", str(_config_json.get("MASANIELLO_CASI_GANADA_PCT", 0.15))))
 RESULTADO_TIMEOUT_SEG = float(os.getenv("RESULTADO_TIMEOUT_SEG", str(_config_json.get("RESULTADO_TIMEOUT_SEG", 35))))
 RESULTADO_ESPERA_MINIMA_SEG = float(os.getenv("RESULTADO_ESPERA_MINIMA_SEG", str(_config_json.get("RESULTADO_ESPERA_MINIMA_SEG", 3))))
 
@@ -81,7 +88,7 @@ ZONA_PAYOUT_ACTUAL = _config_json.get('ZONA_PAYOUT_ACTUAL', None)
 
 # Probabilidad de mantener el par actual al inicio de sesión si payout >= 92%.
 # 0.0 = siempre rotar; 1.0 = siempre mantener si payout OK.
-PROB_MANTENER_PAR_INICIO = float(_config_json.get('PROB_MANTENER_PAR_INICIO', 0.30))
+PROB_MANTENER_PAR_INICIO = float(_config_json.get('PROB_MANTENER_PAR_INICIO', 0.60))
 
 # Zona de lectura del saldo (calibrable con tools/calibrar_zona_saldo.py)
 ZONA_SALDO = _config_json.get('ZONA_SALDO', None)

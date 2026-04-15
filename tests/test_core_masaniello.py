@@ -1,6 +1,6 @@
 import pytest
 
-from core.masaniello_demo import MasanielloNormal
+from core.masaniello import MasanielloNormal
 
 
 def test_constructor_valida_caja_y_payout():

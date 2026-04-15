@@ -7,8 +7,9 @@ class MasanielloNormal:
         caja_inicial,
         payout=92,
         totales: int = 10,
-        objetivo: int = 4,
+        objetivo: int = 3,
         objetivo_ganancia_pct_total: float | None = None,
+        umbral_casi_ganada_pct: float = 0.15,
     ):
         self.caja_inicial = float(caja_inicial)
         self.caja_actual = self.caja_inicial
@@ -31,7 +32,11 @@ class MasanielloNormal:
             objetivo_ganancia_pct_total = float(objetivo_ganancia_pct_total)
             if objetivo_ganancia_pct_total <= 0:
                 raise ValueError("objetivo_ganancia_pct_total debe ser mayor que 0")
-        
+
+        self.umbral_casi_ganada_pct = float(umbral_casi_ganada_pct)
+        if self.umbral_casi_ganada_pct < 0:
+            self.umbral_casi_ganada_pct = 0.0
+
         self.payout_rate = payout / 100.0
         self.Q = 1.0 + self.payout_rate 
         self.p = 1.0 / self.Q            
@@ -97,7 +102,24 @@ class MasanielloNormal:
         if W <= 0: return "VUELTA_EXITOSA"
         if E < W: return "VUELTA_FALLIDA"
 
-        # Recalcular solo cuando venga marcado desde el resultado previo (W o L).
+        # 3. Humanización: si ya estamos lo suficientemente cerca del objetivo de
+        #    ganancia (dentro del umbral configurable), dar la vuelta por exitosa
+        #    sin necesitar la última operación.
+        if (
+            self.objetivo_ganancia_pct_total is not None
+            and self.umbral_casi_ganada_pct > 0
+        ):
+            saldo_objetivo = self.caja_inicial * (
+                1.0 + (self.objetivo_ganancia_pct_total / 100.0)
+            )
+            faltante_pct = ((saldo_objetivo - self.caja_actual) / self.caja_inicial) * 100.0
+            if faltante_pct <= self.umbral_casi_ganada_pct:
+                print(
+                    f"🎯 Casi ganada: falta {faltante_pct:.3f}% ≤ umbral {self.umbral_casi_ganada_pct:.2f}%"
+                    f" → cerrando vuelta como EXITOSA (humanización)"
+                )
+                return "VUELTA_EXITOSA"
+
         # En empate (E) se conserva el mismo stake.
         if self._stake_actual is not None and not self._recalcular_stake:
             return self._stake_actual

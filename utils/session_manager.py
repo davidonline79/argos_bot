@@ -1,5 +1,7 @@
 """Gestión de la sesión: estado, saldo, stop-loss y cambio de importe."""
 
+import random
+
 from config import config as cfg
 
 
@@ -80,6 +82,7 @@ class SessionManager:
         operaciones_cerradas,
         saldo_inicial,
         gestor,
+        inicio_sesion: float | None = None,
         stop_loss_pct: float | None = None,
         take_profit_pct: float | None = None,
     ):
@@ -88,7 +91,17 @@ class SessionManager:
         Returns:
             str | None: motivo de parada si hay que detener la operativa
         """
+        import time as time_module
+        
+        # Control de duración máxima de sesión (cansancio humano)
+        if inicio_sesion is not None:
+            tiempo_transcurrido = time_module.time() - inicio_sesion
+            if tiempo_transcurrido >= cfg.MAX_TIEMPO_SESION_SEG:
+                horas = tiempo_transcurrido / 3600
+                return f"Fatiga humana: sesión de {horas:.1f}h exceeds límite de {cfg.MAX_TIEMPO_SESION_SEG/3600:.1f}h"
+
         stop_loss_cfg = float(stop_loss_pct if stop_loss_pct is not None else cfg.STOP_LOSS_SESION_PCT)
+        stop_loss_cfg_con_rango = random.uniform(stop_loss_cfg - 0.2, stop_loss_cfg)
         take_profit_cfg = float(
             take_profit_pct if take_profit_pct is not None else cfg.TAKE_PROFIT_SESION_PCT
         )
@@ -98,8 +111,8 @@ class SessionManager:
 
         if saldo_inicial > 0:
             perdida_pct = ((saldo_inicial - gestor.caja_actual) / saldo_inicial) * 100
-            if perdida_pct >= stop_loss_cfg:
-                return f"Stop-loss de sesión alcanzado ({perdida_pct:.2f}%)"
+            if perdida_pct >= stop_loss_cfg_con_rango:
+                return f"Stop-loss de sesión alcanzado ({perdida_pct:.2f}% vs {stop_loss_cfg_con_rango:.2f}%)"
 
             ganancia_pct = ((gestor.caja_actual - saldo_inicial) / saldo_inicial) * 100
             if ganancia_pct >= take_profit_cfg:

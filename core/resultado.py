@@ -138,19 +138,18 @@ class ResultadoValidator:
 
         print(f"💰 Saldo ANTES: ${saldo_antes:.2f}")
 
-        # 2. Ejecutar disparo
-        foco_valido = False
-        if hasattr(self.mano, 'foco_preparado_valido'):
+        # 2. Posicionamiento previo al disparo
+        # Si las zonas de botón están calibradas: mover el ratón al botón CALL/PUT
+        # con titubeo de mano. Si no: ganar foco estocástico clásico.
+        zona_boton_calibrada = False
+        if hasattr(self.mano, 'posicionar_en_boton_disparo'):
             try:
-                foco_valido = bool(self.mano.foco_preparado_valido())
+                zona_boton_calibrada = bool(self.mano.posicionar_en_boton_disparo(senal))
             except Exception:
-                foco_valido = False
+                zona_boton_calibrada = False
 
-        if foco_valido:
-            print("🎯 Foco ya preparado en descanso (ratón sin movimiento). Reutilizando foco.")
-        else:
-            self.mano.ganar_foco_estocastico()
-        self.mano.ejecutar_disparo(senal)
+        if not zona_boton_calibrada:
+            self.mano._ir_a_zona_descanso()
         if on_disparo is not None:
             try:
                 on_disparo()
@@ -167,6 +166,12 @@ class ResultadoValidator:
         presupuesto_total = max(1.0, float(max_intentos))
         espera_minima = min(float(espera_minima_seg), presupuesto_total)
         if espera_minima > 0:
+            if hasattr(self.mano, '_ir_a_zona_descanso'):
+                print("🛌 Moviendo mouse a zona de descanso...")
+                try:
+                    self.mano._ir_a_zona_descanso()
+                except Exception as exc:
+                    print(f"⚠️ No se pudo mover a zona de descanso: {exc}")
             total_int = int(espera_minima)
             for seg in range(total_int, 0, -1):
                 print(f"\r⏳ Cerrando operación... {seg:>3}s ", end='', flush=True)

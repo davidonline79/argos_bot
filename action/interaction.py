@@ -93,6 +93,108 @@ class CyborgHand:
         elif senal == "PUT":
             self._disparo_humanizado_combo('shift', 's')
 
+    def posicionar_en_boton_disparo(self, senal: str) -> bool:
+        """Mueve el ratón a la zona del botón CALL/PUT, hace clic y lo saca de pantalla.
+
+        Returns:
+            True si se ejecutó correctamente, False si la zona no está calibrada.
+        """
+        zona = getattr(cfg, 'ZONA_BOTON_CALL' if senal == 'CALL' else 'ZONA_BOTON_PUT', None)
+        if not zona:
+            return False
+
+        w = int(zona.get('width', 0))
+        h = int(zona.get('height', 0))
+        if w <= 0 or h <= 0:
+            return False
+
+        left = int(zona.get('left', 0))
+        top = int(zona.get('top', 0))
+
+        margen_x = max(4, w // 5)
+        margen_y = max(3, h // 4)
+        x = random.randint(left + margen_x, left + w - margen_x)
+        y = random.randint(top + margen_y, top + h - margen_y)
+
+        self._mover_y_posicionar(x, y)
+
+        duracion_hold = random.uniform(0.2, 0.5)
+        t_inicio = time.time()
+        cx, cy = x, y
+        while (time.time() - t_inicio) < duracion_hold:
+            dx = int(random.gauss(0, 1.0))
+            dy = int(random.gauss(0, 0.7))
+            nx = max(left + 2, min(left + w - 2, cx + dx))
+            ny = max(top + 2, min(top + h - 2, cy + dy))
+            pyautogui.moveTo(nx, ny)
+            time.sleep(random.uniform(0.03, 0.07))
+
+        self._mover_y_click_humanizado(x, y)
+
+        self._ir_a_zona_descanso()
+        return True
+
+    def _ir_a_zona_descanso(self):
+        """Mueve el ratón a la zona de descanso de forma humanizada."""
+        zona = getattr(cfg, 'ZONA_FOCO_DESCANSO', None)
+        if not zona:
+            return
+
+        w = int(zona.get('width', 0))
+        h = int(zona.get('height', 0))
+        if w <= 0 or h <= 0:
+            return
+
+        left = int(zona.get('left', 0))
+        top = int(zona.get('top', 0))
+
+        x = random.randint(left, left + w - 1)
+        y = random.randint(top, top + h - 1)
+
+        self._latencia_cognitiva()
+
+        start_x, start_y = pyautogui.position()
+        distancia = math.hypot(x - start_x, y - start_y)
+        dev_max = int(min(150, distancia / 2))
+        cp_x = (start_x + x) / 2 + random.randint(-dev_max, dev_max)
+        cp_y = (start_y + y) / 2 + random.randint(-dev_max, dev_max)
+        steps = max(20, min(60, int(distancia / 12)))
+
+        for i in range(1, steps + 1):
+            t = i / steps
+            bx = (1 - t)**2 * start_x + 2 * (1 - t) * t * cp_x + t**2 * x
+            by = (1 - t)**2 * start_y + 2 * (1 - t) * t * cp_y + t**2 * y
+            jitter_x = random.gauss(0, 0.8)
+            jitter_y = random.gauss(0, 0.8)
+            pyautogui.moveTo(int(bx + jitter_x), int(by + jitter_y))
+            base_sleep = random.uniform(0.003, 0.008)
+            if t < 0.2 or t > 0.8:
+                base_sleep += random.uniform(0.002, 0.005)
+            time.sleep(base_sleep)
+
+    def _mover_y_posicionar(self, x: int, y: int):
+        """Igual que _mover_y_click_humanizado pero sin hacer clic al final."""
+        self._latencia_cognitiva()
+
+        start_x, start_y = pyautogui.position()
+        distancia = math.hypot(x - start_x, y - start_y)
+        dev_max = int(min(200, distancia / 2))
+        cp_x = (start_x + x) / 2 + random.randint(-dev_max, dev_max)
+        cp_y = (start_y + y) / 2 + random.randint(-dev_max, dev_max)
+        steps = max(15, min(80, int(distancia / 15)))
+
+        for i in range(1, steps + 1):
+            t = i / steps
+            bx = (1 - t)**2 * start_x + 2 * (1 - t) * t * cp_x + t**2 * x
+            by = (1 - t)**2 * start_y + 2 * (1 - t) * t * cp_y + t**2 * y
+            jitter_x = random.gauss(0, 1.2)
+            jitter_y = random.gauss(0, 1.2)
+            pyautogui.moveTo(int(bx + jitter_x), int(by + jitter_y))
+            base_sleep = random.uniform(0.001, 0.003)
+            if t < 0.2 or t > 0.8:
+                base_sleep += random.uniform(0.002, 0.005)
+            time.sleep(base_sleep)
+
     def ganar_foco_estocastico(self):
         """Mueve el ratón de forma fluida a la zona segura configurada."""
         # Calculamos destino usando los puntos TL y BR del config

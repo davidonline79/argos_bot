@@ -241,7 +241,14 @@ class TecladoNumerico:
         
         # Click en aceptar
         print("  Confirmando (click en aceptar)...")
-        time.sleep(0.5)
+        # Pausa antes de confirmar: a veces se revisa el número, a veces se
+        # confirma rápido. Distribución bimodal: rápido (0.3-0.6s) o con revisión (0.9-1.8s).
+        if random.random() < 0.35:
+            # Revisión breve del importe antes de confirmar
+            time.sleep(random.uniform(0.9, 1.8))
+        else:
+            # Confirmación directa
+            time.sleep(random.uniform(0.3, 0.6))
         if not self.hacer_click_en_boton('aceptar'):
             print(f"⚠️ No se pudo hacer click en aceptar")
             return False

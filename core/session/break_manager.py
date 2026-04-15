@@ -93,12 +93,9 @@ class BreakManager:
                 self.time_verifier.verificar_y_correccion_tiempo_operacion(self.session_state, self.mano, self.ojo_visual)
                 tiempo_verificado_en_descanso = True
             
-            # Preparación de foco estocástico
-            if (not foco_preparado_en_descanso and 
-                seg_restantes <= segundos_restantes_foco):
-                print(f"\n🎯 Descanso: preparando foco para disparo ({seg_restantes}s restantes)")
-                self.focus_preparer.preparar_foco()
-                foco_preparado_en_descanso = True
+            # Preparación de foco desactivada por request del usuario
+            # self.focus_preparer.preparar_foco()
+            foco_preparado_en_descanso = True
             
             # Revisión de operaciones desde el panel
             if (revisar_operaciones and 
@@ -305,6 +302,11 @@ class PanelReviewer:
                 print("⚠️ No se pudo leer la última operación del panel.")
             pausa_humana = random.uniform(1.4, 3.2)
             print(f"⏳ Manteniendo panel de operaciones abierto {pausa_humana:.1f}s")
+            if pausa_humana > 2.0 and hasattr(self.mano, '_ir_a_zona_descanso'):
+                try:
+                    self.mano._ir_a_zona_descanso()
+                except Exception:
+                    pass
             time.sleep(pausa_humana)
         finally:
             self.mano.toggle_panel_operaciones()

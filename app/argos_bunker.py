@@ -834,10 +834,42 @@ class ArgosBunker:
         )
         return ok
 
-    def _ejecutar_descanso(self, ticks, stake_actual, stake_siguiente):
-        """Aplica descanso operativo con preparación de importe y foco en ventanas aleatorias."""
+    def _ejecutar_descanso(self, ticks, stake_actual, stake_siguiente, ultimo_resultado: str = ''):
+        """Aplica descanso operativo con preparación de importe y foco en ventanas aleatorias.
+
+        Args:
+            ultimo_resultado: 'W', 'L' o 'E' de la operación que acaba de cerrarse.
+        """
         desc_min, desc_max = self._rango_descanso_operacion()
-        tiempo_descanso = int(random.uniform(desc_min, desc_max))
+        tiempo_descanso_base = random.uniform(desc_min, desc_max)
+
+        # --- Reacción profesional al resultado ---
+        # Un profesional no hace dramas pero SÍ ajusta su ritmo internamente.
+        if ultimo_resultado == 'L':
+            # Pérdida: +25–40% de descanso. Asimilar sin prisa.
+            factor_perdida = random.uniform(1.25, 1.40)
+            tiempo_descanso_base *= factor_perdida
+            # Micro-pausa inicial de asimilación (2–5s): el profesional procesa
+            # lo que pasó antes de seguir. No hace nada visible, solo espera.
+            pausa_asimilacion = random.uniform(2.0, 5.0)
+            print(f"\n🧘 Asimilando resultado... ({pausa_asimilacion:.1f}s)")
+            if hasattr(self, 'mano') and hasattr(self.mano, '_ir_a_zona_descanso'):
+                try:
+                    self.mano._ir_a_zona_descanso()
+                except Exception:
+                    pass
+            time.sleep(pausa_asimilacion)
+        elif ultimo_resultado == 'W':
+            # Racha positiva (≥3 W consecutivos): pausa de ecuanimidad (1–3s).
+            # El profesional retoma el ritmo sin euforia.
+            racha_w = sum(1 for r in reversed(self.historial_vueltas[-10:])
+                         if 'W' in str(r)) if self.historial_vueltas else 0
+            if racha_w >= 3:
+                pausa_racha = random.uniform(1.0, 3.0)
+                print(f"\n📊 Racha de {racha_w} victorias — retomando con calma ({pausa_racha:.1f}s)")
+                time.sleep(pausa_racha)
+
+        tiempo_descanso = int(tiempo_descanso_base)
         segundo_preparacion = random.randint(20, 35)
         segundos_restantes_foco = random.randint(5, 10)
         revisar_operaciones = random.random() < float(getattr(cfg, 'PROB_REVISAR_OPERACIONES_DESCANSO', 0.25))
@@ -900,8 +932,8 @@ class ArgosBunker:
                 not foco_preparado_en_descanso
                 and seg_restantes <= segundos_restantes_foco
             ):
-                print(f"\n🎯 Descanso: preparando foco para disparo ({seg_restantes}s restantes)")
-                self.mano.ganar_foco_estocastico()
+                # Preparación de foco desactivada por request del usuario
+                # self.mano.ganar_foco_estocastico()
                 foco_preparado_en_descanso = True
 
             if (
@@ -969,6 +1001,12 @@ class ArgosBunker:
                 print(f"👀 Releyendo panel ({pausa_lectura + extra:.1f}s en total)...")
                 pausa_lectura += extra
 
+            # Mover a zona de descanso si la espera es > 2s
+            if pausa_lectura > 2.0 and hasattr(self, 'mano') and hasattr(self.mano, '_ir_a_zona_descanso'):
+                try:
+                    self.mano._ir_a_zona_descanso()
+                except Exception:
+                    pass
             time.sleep(pausa_lectura)
         finally:
             self.mano.toggle_panel_operaciones()
@@ -1012,8 +1050,14 @@ class ArgosBunker:
         if random.random() < 0.65:
             pausa = random.uniform(2.0, 5.5)
             print(f"👀 Revisando pantalla inicial... ({pausa:.1f}s)")
+            if hasattr(self, 'mano') and hasattr(self.mano, '_ir_a_zona_descanso'):
+                try:
+                    self.mano._ir_a_zona_descanso()
+                except Exception:
+                    pass
             time.sleep(pausa)
-            self.mano.ganar_foco_estocastico()
+# Foco desactivado por request del usuario
+            # self.mano.ganar_foco_estocastico()
 
         # Selección inicial de par con lógica de payout humanizada
         self._seleccionar_par_inicial()
@@ -1089,6 +1133,7 @@ class ArgosBunker:
                     self.operaciones_cerradas,
                     self.saldo_inicial,
                     self.gestor,
+                    inicio_sesion=self.inicio_sesion,
                     stop_loss_pct=self._stop_loss_sesion_pct,
                     take_profit_pct=self._take_profit_sesion_pct,
                 )
@@ -1184,6 +1229,7 @@ class ArgosBunker:
                         self.operaciones_cerradas,
                         self.saldo_inicial,
                         self.gestor,
+                        inicio_sesion=self.inicio_sesion,
                         stop_loss_pct=self._stop_loss_sesion_pct,
                         take_profit_pct=self._take_profit_sesion_pct,
                     )
@@ -1201,7 +1247,7 @@ class ArgosBunker:
                         if isinstance(stake_siguiente, str):
                             stake_siguiente = None
 
-                    self._ejecutar_descanso(ticks, stake, stake_siguiente)
+                    self._ejecutar_descanso(ticks, stake, stake_siguiente, ultimo_resultado=res)
 
         finally:
             self._salir_solicitado = True

@@ -17,6 +17,7 @@ ARGOS_DEBUGGER_ADDRESS = os.getenv(
 # --- GESTIÓN DE RIESGO ---
 PAYOUT                 = float(os.getenv("PAYOUT",                 "92"))
 MAX_OPERACIONES_SESION = int(os.getenv("MAX_OPERACIONES_SESION", "25"))
+MAX_TIEMPO_SESION_SEG  = int(os.getenv("MAX_TIEMPO_SESION_SEG",  str(_config_json.get("MAX_TIEMPO_SESION_SEG", 7200))))  # 2 horas por defecto
 STOP_LOSS_SESION_PCT   = float(os.getenv("STOP_LOSS_SESION_PCT",   str(_config_json.get("STOP_LOSS_SESION_PCT",   20))))
 TAKE_PROFIT_SESION_PCT = float(os.getenv("TAKE_PROFIT_SESION_PCT", str(_config_json.get("TAKE_PROFIT_SESION_PCT", 10))))
 
@@ -105,6 +106,10 @@ ZONA_VELA_COLOR = _config_json.get('ZONA_VELA_COLOR', None)
 ZONA_BOTON_OPERACIONES = _config_json.get('ZONA_BOTON_OPERACIONES', None)
 # Zona OCR de la fila de la última operación en el panel abierto.
 ZONA_ULTIMA_OPERACION = _config_json.get('ZONA_ULTIMA_OPERACION', None)
+# Zonas de los botones CALL y PUT del broker (para hover antes del disparo).
+# Si tienen width/height == 0 el hover se omite y se usa solo el atajo de teclado.
+ZONA_BOTON_CALL = _config_json.get('ZONA_BOTON_CALL', None)
+ZONA_BOTON_PUT = _config_json.get('ZONA_BOTON_PUT', None)
 # Probabilidad de revisión humana aleatoria durante descansos [0..1].
 PROB_REVISAR_OPERACIONES_DESCANSO = float(os.getenv(
     "PROB_REVISAR_OPERACIONES_DESCANSO",

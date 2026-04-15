@@ -43,7 +43,7 @@
         "height": 29
     },
     "MASANIELLO_TOTALES": 10,
-    "MASANIELLO_OBJETIVO": 3,
+    "MASANIELLO_OBJETIVO": 4,
     "MASANIELLO_CASI_GANADA_PCT": 0.15,
     "STOP_LOSS_SESION_PCT": 20,
     "TAKE_PROFIT_SESION_PCT": 10,
@@ -482,5 +482,25 @@
         "left": 1505,
         "width": 333,
         "height": 47
-    }
+    },
+    "ZONA_BOTON_CALL": {
+        "top": 274,
+        "left": 1685,
+        "width": 126,
+        "height": 39
+    },
+    "ZONA_BOTON_PUT": {
+        "top": 330,
+        "left": 1686,
+        "width": 127,
+        "height": 40
+    },
+    "ZONA_FOCO_DESCANSO": {
+        "top": 1040,
+        "left": 2497,
+        "width": 1036,
+        "height": 34
+    },
+    "MAX_OPERACIONES_SESION": 15,
+    "MAX_TIEMPO_SESION_SEG": 2400
 }

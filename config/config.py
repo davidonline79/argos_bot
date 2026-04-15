@@ -8,53 +8,6 @@ try:
 except Exception:
     pass
 
-# --- CONFIGURACIÓN DE TELEGRAM ---
-# Usa variables de entorno para no exponer secretos en el repositorio.
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
-
-# TELEGRAM_CHAT_ID: ID del chat/grupo a escuchar (ej: 719364198 para chat directo, -1001234567890 para grupo)
-# Puede ser un único valor o una lista separada por comas para múltiples grupos
-# Si es "all" o está vacío, escucha de TODOS los chats/grupos donde esté el bot
-_telegram_chat_id_env = os.getenv(
-    "TELEGRAM_CHAT_ID",
-    str(_config_json.get("TELEGRAM_CHAT_ID", "719364198")),
-).strip()
-
-if _telegram_chat_id_env.lower() == "all" or not _telegram_chat_id_env:
-    TELEGRAM_CHAT_ID = None  # Escucha todos
-else:
-    # Parse como lista si tiene comas, sino como single value
-    if "," in _telegram_chat_id_env:
-        TELEGRAM_CHAT_ID = [int(x.strip()) for x in _telegram_chat_id_env.split(",")]
-    else:
-        TELEGRAM_CHAT_ID = int(_telegram_chat_id_env)
-
-# Alternativa: TELEGRAM_CHAT_IDS (más explícito para múltiples)
-# Ej: export TELEGRAM_CHAT_IDS="719364198,-1001234567890,719364199"
-_telegram_chat_ids_env = os.getenv("TELEGRAM_CHAT_IDS", "").strip()
-if _telegram_chat_ids_env:
-    TELEGRAM_CHAT_IDS = [int(x.strip()) for x in _telegram_chat_ids_env.split(",")]
-else:
-    TELEGRAM_CHAT_IDS = None
-
-# Filtro opcional por nombre de chat/grupo de Telegram.
-# Ej: export TELEGRAM_CHAT_NAME="POCKET - Asistente IA OTC"
-TELEGRAM_CHAT_NAME = os.getenv(
-    "TELEGRAM_CHAT_NAME",
-    str(_config_json.get("TELEGRAM_CHAT_NAME", "")),
-).strip() or None
-
-# Alternativa múltiple por nombres separados por coma.
-# Ej: export TELEGRAM_CHAT_NAMES="Grupo A,Grupo B"
-_telegram_chat_names_env = os.getenv(
-    "TELEGRAM_CHAT_NAMES",
-    str(_config_json.get("TELEGRAM_CHAT_NAMES", "")),
-).strip()
-if _telegram_chat_names_env:
-    TELEGRAM_CHAT_NAMES = [x.strip() for x in _telegram_chat_names_env.split(",") if x.strip()]
-else:
-    TELEGRAM_CHAT_NAMES = None
-
 # Dirección del puerto de depuración remota de Chromium (persistida por bootstrap).
 ARGOS_DEBUGGER_ADDRESS = os.getenv(
     "ARGOS_DEBUGGER_ADDRESS",
@@ -113,7 +66,7 @@ TIMEFRAME = os.getenv("TIMEFRAME", _config_json.get("TIMEFRAME", "M1"))  # Ej: M
 ZONA_HORARIA = os.getenv("ZONA_HORARIA", _config_json.get("ZONA_HORARIA", "UTC"))
 
 # --- CONFIGURACIÓN DINÁMICA ---
-ACTIVO_ID = "AUDCAD_otc"
+ACTIVO_ID = _config_json.get("ACTIVO_ID", "AUDCAD_otc")
 
 # Zonas de Clic (Gráfico)
 ZONA_SEGURA_TL = [339, 151]

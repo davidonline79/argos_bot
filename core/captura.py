@@ -77,11 +77,22 @@ class CapturaEngine:
 
     def _loop_captura_pura(self):
         """HILO 1: Captura pura de precios a 100Hz, sin bloqueos. SIEMPRE ACTIVO."""
+        errores_consecutivos = 0
+        MAX_ERRORES_LOG = 50  # loguear si hay 50 errores seguidos (~0.5s de fallos)
         while self._activo:
             try:
                 self.ojo_radar.get_price()
-            except Exception:
-                pass
+                errores_consecutivos = 0
+            except Exception as exc:
+                errores_consecutivos += 1
+                if errores_consecutivos == MAX_ERRORES_LOG:
+                    print(
+                        f"⚠️ [CAPTURA] {MAX_ERRORES_LOG} errores consecutivos en get_price: {exc}"
+                    )
+                elif errores_consecutivos % (MAX_ERRORES_LOG * 10) == 0:
+                    print(
+                        f"⚠️ [CAPTURA] {errores_consecutivos} errores acumulados. Último: {exc}"
+                    )
             time.sleep(self.CAPTURA_SLEEP_S)
 
     def _loop_analisis_fase(self):

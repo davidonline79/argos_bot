@@ -15,20 +15,12 @@ from core.estrategias.reversion import EstrategiaReversion
 from core.estrategias.vortex import VortexStrategy
 from core.estrategia_base import EstrategiaBase  # noqa: F401 (re-exportar para conveniencia)
 
-try:
-    from core.estrategias.ia_pedro import EstrategiaIAPedro
-except Exception:
-    EstrategiaIAPedro = None
-
 # Estrategias numeradas: añade nuevas aquí en orden
 _ESTRATEGIAS_NUMERADAS: list[tuple[str, type]] = [
     ("InerciRSI",  EstrategiaInerciRSI),    # 1
-    ("Inercia",    EstrategiaInercia),      # 2
-    ("Vortex",     VortexStrategy),         # 3
+    ("Inercia",    EstrategiaInercia),       # 2
+    ("Vortex",     VortexStrategy),          # 3
 ]
-
-if EstrategiaIAPedro is not None:
-    _ESTRATEGIAS_NUMERADAS.insert(2, ("IAPedro", EstrategiaIAPedro))
 
 # Lookup por nombre (case-insensitive) para compatibilidad con config.json
 _ESTRATEGIAS: dict[str, type] = {nombre.lower(): cls for nombre, cls in _ESTRATEGIAS_NUMERADAS}
@@ -81,10 +73,10 @@ def seleccionar_estrategia() -> str:
 
 def cargar_estrategia(nombre: str = "inercia", **kwargs) -> EstrategiaBase:
     """Instancia la estrategia por nombre (menú o dinámico).
-    
+
     Puede cargar:
-    - Estrategias del menú principal: inercia, inercirsi, iapedro, vortex
-    - Estrategias dinámicas para IAPedro: reversion_alcista, reversion_bajista, volumetrica_alcista, volumetrica_bajista
+    - Estrategias del menú principal: inercia, inercirsi, vortex
+    - Estrategias no-menú: reversion_alcista, reversion_bajista, volumetrica_alcista, etc.
     """
     cls = _ESTRATEGIAS.get(nombre.lower())
     if not cls:

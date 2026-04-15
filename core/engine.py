@@ -34,8 +34,17 @@ class BunkerEngine:
             ojo_radar=ojo_radar,
             ojo_visual=ojo_visual,
             estrategia=estrategia,
-            velas=self._velas
+            velas=self._velas,
+            on_vela_cerrada=self._actualizar_estado_vela,
         )
+
+    def _actualizar_estado_vela(self, ohlc, color_ocr, color_ws, color, fuente):
+        """Callback invocado por SignalService al cerrar una vela."""
+        self.ultimo_ohlc_cerrada = ohlc
+        self.ultimo_color_cierre_vela_ocr = color_ocr
+        self.ultimo_color_cierre_vela_ws = color_ws
+        self.ultimo_color_cierre_vela = color
+        self.ultima_fuente_color_vela = fuente
 
     def esperar_senal(self, pausa_callback=None, esperar_pausa_callback=None,
                      timeout_seg=8.0, ticks_iniciales=None) -> Tuple[Optional[str], Optional[str]]:

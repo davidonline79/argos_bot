@@ -19,7 +19,7 @@ from perception.browser_eye import BrowserEye
 from perception.vision import AssetVerifier
 from action.interaction import CyborgHand
 from action.teclado_numerico import TecladoNumerico
-from action.telegram_listener import TelegramStrategyListener
+
 from core.masaniello_demo import MasanielloNormal
 from core.strategy import InertiaStrategy  # noqa: F401 (retrocompat)
 from core.estrategias import cargar_estrategia, seleccionar_estrategia
@@ -56,26 +56,7 @@ class ArgosBunker:
 
         # Análisis de mercado
         nombre_estrategia = seleccionar_estrategia()
-        
-        # Crear listener Telegram si es necesario (para IAPedro)
-        telegram_listener_local = None
-        if nombre_estrategia.lower() == "iapedro":
-            if cfg.TELEGRAM_TOKEN and str(cfg.TELEGRAM_TOKEN).strip():
-                try:
-                    chat_ids = getattr(cfg, 'TELEGRAM_CHAT_IDS', None) or cfg.TELEGRAM_CHAT_ID
-                    chat_names = getattr(cfg, 'TELEGRAM_CHAT_NAMES', None) or getattr(cfg, 'TELEGRAM_CHAT_NAME', None)
-                    telegram_listener_local = TelegramStrategyListener(
-                        token=cfg.TELEGRAM_TOKEN,
-                        chat_ids=chat_ids,
-                        chat_names=chat_names,
-                    )
-                    telegram_listener_local.start()
-                    print("✅ Listener Telegram iniciado para IAPedro")
-                except Exception as e:
-                    print(f"⚠️ No se pudo inicializar Telegram para IAPedro: {e}")
-            else:
-                print("⚠️ IAPedro requiere TELEGRAM_TOKEN configurado")
-        
+
         # Cargar estrategia
         if nombre_estrategia == "inercirsi":
             self.estrategia = cargar_estrategia(
@@ -84,11 +65,6 @@ class ArgosBunker:
                 usar_ocr_rsi=False,
                 intervalo_lectura_rsi_seg=cfg.RSI_OCR_INTERVALO_SEG,
             )
-        elif nombre_estrategia.lower() == "iapedro":
-            self.estrategia = cargar_estrategia(
-                nombre_estrategia,
-                telegram_listener=telegram_listener_local
-            )
         elif nombre_estrategia.lower() in {"vortex", "vortexstrategy"}:
             self.estrategia = cargar_estrategia(
                 nombre_estrategia,
@@ -96,8 +72,6 @@ class ArgosBunker:
             )
         else:
             self.estrategia = cargar_estrategia(nombre_estrategia)
-        
-        self.telegram_listener_local = telegram_listener_local  # Guardar referencia
         self.filtro = MarketFilter(ventana_ticks=300)
         self.sr_detector = SRDetector(ventana_analisis=300, sensibilidad=10)
         self.historico_sr = HistoricoZonasSR(max_zonas=150, max_edad_seg=3600)
@@ -151,29 +125,6 @@ class ArgosBunker:
         self._stop_loss_sesion_pct = float(cfg.STOP_LOSS_SESION_PCT)
         self._take_profit_sesion_pct = float(cfg.TAKE_PROFIT_SESION_PCT)
         self._ultimo_evento_control = "Bot inicializado"
-
-        # Integración Telegram para cambios dinámicos de estrategia
-        self._estrategia_pendiente = None
-        self._par_pendiente = None
-        self._telegram_listener = None
-        if cfg.TELEGRAM_TOKEN and str(cfg.TELEGRAM_TOKEN).strip():
-            try:
-                # Permitir uno o múltiples chat_ids
-                # Si TELEGRAM_CHAT_ID es una lista, pasar como lista
-                # Si es un único valor, pasar como tal
-                # Si es None/vacío, escuchar todos
-                chat_ids = getattr(cfg, 'TELEGRAM_CHAT_IDS', None) or cfg.TELEGRAM_CHAT_ID
-                chat_names = getattr(cfg, 'TELEGRAM_CHAT_NAMES', None) or getattr(cfg, 'TELEGRAM_CHAT_NAME', None)
-                
-                self._telegram_listener = TelegramStrategyListener(
-                    token=cfg.TELEGRAM_TOKEN,
-                    chat_ids=chat_ids,
-                    chat_names=chat_names,
-                    on_strategy_change=self._on_telegram_strategy_change
-                )
-                self._telegram_listener.start()
-            except Exception as e:
-                print(f"⚠️ No se pudo inicializar Telegram listener: {e}")
 
     def _reset_control_par(self, par_id=None):
         """Resetea contadores del par actual tras una rotación/sincronización."""
@@ -330,69 +281,6 @@ class ArgosBunker:
             except Exception:
                 print("⚠️ Formato inválido. Usa por ejemplo: 20/15")
 
-    def _on_telegram_strategy_change(self, estrategia: str, par: str, chat_id: int = None):
-        """Callback invocado por TelegramStrategyListener cuando detecta cambio.
-        
-        Args:
-            estrategia: Nombre de estrategia (ej: 'reversion')
-            par: Nombre del par (ej: 'USDCHF-OTCPKO')
-            chat_id: ID del chat/grupo de Telegram (opcional)
-        """
-        chat_info = f" desde grupo {chat_id}" if chat_id else ""
-        print(f"📩 Cambio detectado en Telegram{chat_info}: estrategia={estrategia}, par={par}")
-        self._estrategia_pendiente = estrategia.lower()
-        self._par_pendiente = par.upper()
-
-    def _aplicar_cambio_telegram(self):
-        """Aplica el cambio de estrategia + par del mensaje Telegram.
-        
-        Llamado durante descanso para evitar interrumpir operación en curso.
-        """
-        if not self._estrategia_pendiente and not self._par_pendiente:
-            return False
-
-        print("\n📱 Aplicando cambio desde Telegram...")
-
-        # Cambiar estrategia si es diferente
-        if self._estrategia_pendiente:
-            nombre_actual = str(getattr(self.estrategia, 'nombre', '')).lower()
-            if nombre_actual != self._estrategia_pendiente:
-                try:
-                    print(f"  🔄 Cambiando estrategia: {nombre_actual} → {self._estrategia_pendiente}")
-                    kwargs = {}
-                    if self._estrategia_pendiente in {"vortex", "vortexstrategy"}:
-                        kwargs = self._kwargs_vortex_para_par(cfg.ACTIVO_ID)
-                    nueva_estrategia = cargar_estrategia(self._estrategia_pendiente, **kwargs)
-                    self.estrategia = nueva_estrategia
-                    self.engine.estrategia = nueva_estrategia
-                    self._aplicar_parametros_vortex_por_par(cfg.ACTIVO_ID)
-                    print(f"  ✅ Estrategia actualizada a: {self._estrategia_pendiente}")
-                except Exception as e:
-                    print(f"  ❌ Error al cambiar estrategia: {e}")
-                    self._estrategia_pendiente = None
-                    return False
-
-        # Cambiar par si está especificado
-        if self._par_pendiente:
-            print(f"  🔄 Buscando par: {self._par_pendiente}")
-            encontrado = self.mano.seleccionar_par_por_nombre(self.ojo_visual, self._par_pendiente)
-            if encontrado:
-                print(f"  ✅ Par seleccionado: {self._par_pendiente}")
-                self._par_actual_id = self._par_pendiente
-                self._reset_control_par(self._par_pendiente)
-                self._stake_preparado = None
-                if not self.engine.sincronizar_par():
-                    print("  ⚠️ No se pudo sincronizar WS con el nuevo par")
-            else:
-                print(f"  ⚠️ Par no encontrado en la lista: {self._par_pendiente}")
-                self._par_pendiente = None
-                return False
-
-        # Limpiar banderas
-        self._estrategia_pendiente = None
-        self._par_pendiente = None
-        print("✅ Cambio Telegram aplicado correctamente\n")
-        return True
 
     def _debe_rotar_por_tiempo(self):
         """Indica si ya se excedió el tiempo máximo aleatorio en el par actual."""
@@ -960,8 +848,6 @@ class ArgosBunker:
                 and transcurridos >= revisiones_programadas[idx_revision]
             ):
                 self._revisar_ultima_operacion_desde_panel()
-                # Aplicar cambios de Telegram después de revisar operaciones
-                self._aplicar_cambio_telegram()
                 idx_revision += 1
 
             self.estado_operativo = f"Descanso mercado: {seg_restantes}s"
@@ -1221,9 +1107,5 @@ class ArgosBunker:
             self._salir_solicitado = True
             self._registrar_evento_control('Bot detenido')
             self._publicar_estado_control('DETENIDO', 0, 0.0, 0.0, 0.0, force=True)
-            if self._telegram_listener:
-                self._telegram_listener.stop()
-            if self.telegram_listener_local:
-                self.telegram_listener_local.stop()
             self.captura.detener_background()
             self._desactivar_lectura_teclas()

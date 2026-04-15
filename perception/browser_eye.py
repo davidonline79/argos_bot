@@ -22,34 +22,50 @@ class BrowserEye:
         self.ultimo_precio = None
         self.activos_ws_vistos = set()
         
-        self.conectar()
+        self.conectar(max_intentos=3)
 
-    def conectar(self):
+    def conectar(self, max_intentos: int = 1):
+        """Conecta al navegador usando Chrome DevTools Protocol.
+
+        Args:
+            max_intentos: Número máximo de intentos si la conexión falla.
+                          Un valor > 1 añade espera exponencial entre reintentos.
+        """
         if self.ws:
             return
-        try:
-            # Obtener el websocket debugger url
-            r = requests.get(f"http://{self.debugger_address}/json")
-            r.raise_for_status()
-            tabs = r.json()
-            
-            # Buscar la pestaña tipo page
-            for tab in tabs:
-                if tab.get("type") == "page" and "webSocketDebuggerUrl" in tab:
-                    self.ws_url = tab["webSocketDebuggerUrl"]
-                    break
-            
-            if not self.ws_url:
-                raise Exception("No se encontró una pestaña válida para debuggearla automáticamente")
-            
-            self.ws = websocket.create_connection(self.ws_url)
-            self.ws.settimeout(0.05) # timeout corto para no bloquear la lectura de precios
-            
-            # Habilitar interceptación de Network sin usar webdriver
-            self.ws.send(json.dumps({"id": 1, "method": "Network.enable"}))
-        except Exception as e:
-            print(f"❌ Error de conexión: ¿Está el navegador en {self.debugger_address}? {e}")
-            raise
+        ultimo_error = None
+        for intento in range(1, max_intentos + 1):
+            try:
+                r = requests.get(f"http://{self.debugger_address}/json")
+                r.raise_for_status()
+                tabs = r.json()
+
+                for tab in tabs:
+                    if tab.get("type") == "page" and "webSocketDebuggerUrl" in tab:
+                        self.ws_url = tab["webSocketDebuggerUrl"]
+                        break
+
+                if not self.ws_url:
+                    raise Exception("No se encontró una pestaña válida para debuggearla automáticamente")
+
+                self.ws = websocket.create_connection(self.ws_url)
+                self.ws.settimeout(0.05)
+
+                self.ws.send(json.dumps({"id": 1, "method": "Network.enable"}))
+                return  # éxito
+            except Exception as e:
+                ultimo_error = e
+                if intento < max_intentos:
+                    espera = 0.5 * (2 ** (intento - 1))  # 0.5s, 1s, 2s...
+                    print(
+                        f"⚠️ Intento {intento}/{max_intentos} de conexión al navegador falló: {e}. "
+                        f"Reintentando en {espera:.1f}s..."
+                    )
+                    time.sleep(espera)
+        raise Exception(
+            f"❌ No se pudo conectar al navegador en {self.debugger_address} "
+            f"tras {max_intentos} intentos: {ultimo_error}"
+        )
 
     def desconectar(self):
         if self.ws:

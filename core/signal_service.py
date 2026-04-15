@@ -11,11 +11,14 @@ class SignalService:
     Encapsula la lógica anteriormente en BunkerEngine.esperar_senal.
     """
     
-    def __init__(self, ojo_radar, ojo_visual, estrategia, velas):
+    def __init__(self, ojo_radar, ojo_visual, estrategia, velas, on_vela_cerrada=None):
         self.ojo_radar = ojo_radar
         self.ojo_visual = ojo_visual
         self.estrategia = estrategia
         self._velas = velas
+        # Callback opcional para notificar vela cerrada al motor externo:
+        # on_vela_cerrada(ohlc, color_ocr, color_ws, color, fuente)
+        self.on_vela_cerrada = on_vela_cerrada
         
     def esperar_senal(self, pausa_callback=None, esperar_pausa_callback=None,
                      timeout_seg=8.0, ticks_iniciales=None) -> Tuple[Optional[str], Optional[str]]:
@@ -56,30 +59,18 @@ class SignalService:
                     # Prioridad solicitada: OCR primero, fallback a cálculo por precios.
                     if color_ocr in ('GREEN', 'RED', 'NEUTRAL'):
                         color = color_ocr
-                        ultima_fuente_color_vela = 'OCR'
+                        fuente = 'OCR'
                     else:
                         color = color_ws
-                        ultima_fuente_color_vela = 'WS'
+                        fuente = 'WS'
 
-                    # Guardar estado para compatibilidad (si es necesario externamente)
-                    # En una refactorización completa, estos serían propiedades del servicio
-                    # pero por ahora mantenemos compatibilidad con el uso existente
-                    # Nota: Estas asignaciones asumen que el motor las necesita; si no, eliminar.
-                    try:
-                        # Intentamos acceder al motor a través de alguna referencia
-                        # Por simplicidad, asumimos que el motor tiene estos atributos
-                        # Esta es unaLimitación temporal; idealmente el motor no debería depender de estos
-                        # pero para no romper compatibilidad, los dejamos comentados
-                        # self.ultimo_ohlc_cerrada = vela_cerrada
-                        # self.ultimo_color_cierre_vela_ocr = color_ocr
-                        # self.ultimo_color_cierre_vela_ws = color_ws
-                        # self.ultimo_color_cierre_vela = color
-                        # self.ultima_fuente_color_vela = ultima_fuente_color_vela
-                        pass
-                    except AttributeError:
-                        # Si no existen los atributos, continuamos
-                        pass
-                    
+                    # Notificar al motor externo si hay callback registrado
+                    if self.on_vela_cerrada is not None:
+                        try:
+                            self.on_vela_cerrada(vela_cerrada, color_ocr, color_ws, color, fuente)
+                        except Exception:
+                            pass
+
                     self.estrategia.registrar_cierre_vela(open_, high, low, close, color)
                 
                 senal = self.estrategia.generar_senal(ticks)

@@ -1,12 +1,22 @@
+"""Motor principal que gestiona la captura de datos y generación de señales."""
+
 import time
 from datetime import datetime
+from typing import Optional, Tuple, List, Callable
 from config import config as cfg
-from queue import Queue, Empty
-import threading
 from core.cierres_vela import CierresVela
 from core.vela_sync import VelaSync
+from core.signal_service import SignalService
+
 
 class BunkerEngine:
+    """Motor principal que gestiona la captura de datos y generación de señales.
+    
+    Responsabilidades:
+    1. Sincronización de velas vía WebSocket y OCR
+    2. Coordinación con SignalService para generación de señales
+    """
+    
     def __init__(self, ojo_radar, ojo_visual, estrategia):
         self.ojo_radar = ojo_radar
         self.ojo_visual = ojo_visual
@@ -18,50 +28,34 @@ class BunkerEngine:
         self.ultimo_color_cierre_vela_ocr = None
         self.ultimo_color_cierre_vela_ws = None
         self.ultima_fuente_color_vela = None
+        
+        # Servicio separado para generación de señales
+        self.signal_service = SignalService(
+            ojo_radar=ojo_radar,
+            ojo_visual=ojo_visual,
+            estrategia=estrategia,
+            velas=self._velas
+        )
 
     def esperar_senal(self, pausa_callback=None, esperar_pausa_callback=None,
-                     timeout_seg=8.0, ticks_iniciales=None):
-        """Captura ultra-veloz de señales de red con timeout para no bloquear el loop."""
-        ticks = list(ticks_iniciales or [])[-8:]
-        t0 = time.time()
-        while (time.time() - t0) < timeout_seg:
-            if pausa_callback and pausa_callback():
-                if esperar_pausa_callback:
-                    esperar_pausa_callback(ticks_len=len(ticks), stake=0.0)
-
-            p = self.ojo_radar.get_price()
-            if p is not None and (not ticks or p != ticks[-1]):
-                ticks.append(p); ticks = ticks[-8:]
-                self.estrategia.registrar_tick(p)
-                vela_cerrada = self._velas.registrar(p)
-                if vela_cerrada is not None:
-                    open_, high, low, close = vela_cerrada
-                    color_ws = self._velas.ultimo_cierre_color
-                    color_ocr = None
-                    if self.ojo_visual is not None:
-                        try:
-                            color_ocr = self.ojo_visual.leer_color_ultima_vela_cerrada()
-                        except Exception:
-                            color_ocr = None
-
-                    # Prioridad solicitada: OCR primero, fallback a cálculo por precios.
-                    if color_ocr in ('GREEN', 'RED', 'NEUTRAL'):
-                        color = color_ocr
-                        self.ultima_fuente_color_vela = 'OCR'
-                    else:
-                        color = color_ws
-                        self.ultima_fuente_color_vela = 'WS'
-
-                    self.ultimo_ohlc_cerrada = vela_cerrada
-                    self.ultimo_color_cierre_vela_ocr = color_ocr
-                    self.ultimo_color_cierre_vela_ws = color_ws
-                    self.ultimo_color_cierre_vela = color
-                    self.estrategia.registrar_cierre_vela(open_, high, low, close, color)
-                senal = self.estrategia.generar_senal(ticks)
-                if senal: return senal, datetime.now().strftime("%H:%M:%S")
-            time.sleep(0.01)
-
-        return None, None
+                     timeout_seg=8.0, ticks_iniciales=None) -> Tuple[Optional[str], Optional[str]]:
+        """Espera una señal de entrada delegando a SignalService.
+        
+        Args:
+            pausa_callback: Callback para verificar si debe pausar
+            esperar_pausa_callback: Callback para ejecutar durante pausa
+            timeout_seg: Timeout en segundos
+            ticks_iniciales: Ticks iniciales para comenzar el análisis
+            
+        Returns:
+            Tupla (senal, timestamp) o (None, None) si timeout
+        """
+        return self.signal_service.esperar_senal(
+            pausa_callback=pausa_callback,
+            esperar_pausa_callback=esperar_pausa_callback,
+            timeout_seg=timeout_seg,
+            ticks_iniciales=ticks_iniciales
+        )
 
     def sincronizar_par(self):
         """Sincroniza OCR de plataforma con activos que realmente llegan por websocket."""

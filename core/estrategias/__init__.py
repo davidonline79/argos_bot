@@ -9,7 +9,9 @@ from core.estrategias.inercia_rsi import EstrategiaInerciRSI
 from core.estrategias.reversion_alcista import EstrategiaReversionAlcista
 from core.estrategias.reversion_bajista import EstrategiaReversionBajista
 from core.estrategias.volumetrica_alcista import EstrategiaVolumetricaAlcista
+from core.estrategias.volumetrica import EstrategiaVolumetrica
 from core.estrategias.volumetrica_bajista import EstrategiaVolumetricaBajista
+from core.estrategias.reversion import EstrategiaReversion
 from core.estrategias.vortex import VortexStrategy
 from core.estrategia_base import EstrategiaBase  # noqa: F401 (re-exportar para conveniencia)
 
@@ -33,10 +35,12 @@ _ESTRATEGIAS: dict[str, type] = {nombre.lower(): cls for nombre, cls in _ESTRATE
 
 # Agregar estrategias no-menú (disponibles solo para cargar_estrategia, no en seleccionar_estrategia)
 _ESTRATEGIAS.update({
+    "reversion": EstrategiaReversion,
     "reversion_alcista": EstrategiaReversionAlcista,
     "reversion_bajista": EstrategiaReversionBajista,
     "volumetrica_alcista": EstrategiaVolumetricaAlcista,
     "volumetrica_bajista": EstrategiaVolumetricaBajista,
+    "volumetrica": EstrategiaVolumetrica,
     "vortexstrategy": VortexStrategy,
 })
 

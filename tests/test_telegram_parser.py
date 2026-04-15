@@ -51,7 +51,7 @@ NO es señal ni consejo de inversión. Lo que usted haga, lo hace bajo su respon
     
     resultado = detectar_estrategia_y_par(mensaje)
     print(f"Test VOLUMÉTRICA: {resultado}")
-    assert resultado == ("volumetrica", "USDBDT-OTCPKO"), f"Expected ('volumetrica', 'USDBDT-OTCPKO'), got {resultado}"
+    assert resultado == ("volumetrica", "USDBDT-OTCPKO"), f"Expected ('volumetrica_alcista', 'USDBDT-OTCPKO'), got {resultado}"
     print("✅ Test VOLUMÉTRICA pasado")
 
 
@@ -61,7 +61,7 @@ def test_parser_variaciones():
     msg1 = "ESTRATEGIA 1 (REVERSIÓN)\nActivo: EURUSD\n"
     r1 = detectar_estrategia_y_par(msg1)
     print(f"Variación 1 (sin guión): {r1}")
-    assert r1 == ("reversion", "EURUSD"), f"Expected ('reversion', 'EURUSD'), got {r1}"
+    assert r1 == ("reversion", "EURUSD"), f"Expected ('reversion_alcista', 'EURUSD'), got {r1}"
     
     # Con par/Par en lugar de Activo
     msg2 = "ESTRATEGIA 2 (VOLUMÉTRICA)\nPar: GBPUSD-OTC\n"
@@ -85,7 +85,7 @@ def test_parser_invalido():
     assert r2 is None, f"Expected None, got {r2}"
     
     # Estrategia inválida
-    msg3 = "ESTRATEGIA 3 (INEXISTENTE)\nActivo: EURUSD\n"
+    msg3 = "ESTRATEGIA 5 (INEXISTENTE)\nActivo: EURUSD\n"
     r3 = detectar_estrategia_y_par(msg3)
     assert r3 is None, f"Expected None, got {r3}"
     

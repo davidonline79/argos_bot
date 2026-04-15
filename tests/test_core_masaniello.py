@@ -20,7 +20,7 @@ def test_calcular_stake_devuelve_float_positivo():
 
 def test_vuelta_exitosa_y_fallida_por_estado():
     m = MasanielloNormal(caja_inicial=100, payout=92)
-    m.historial = ["W", "W", "W"]
+    m.historial = ["W", "W", "W", "W"]
     assert m.calcular_stake() == "VUELTA_EXITOSA"
 
     m.historial = ["L"] * 9

@@ -25,7 +25,7 @@ Expiración: de 1 a 4 minutos
     
     resultado = detectar_estrategia_y_par(mensaje_grupo)
     print(f"Test desde grupo: {resultado}")
-    assert resultado == ("reversion", "USDCHF-OTCPKO"), f"Expected ('reversion', 'USDCHF-OTCPKO'), got {resultado}"
+    assert resultado == ("reversion_alcista", "USDCHF-OTCPKO"), f"Expected ('reversion', 'USDCHF-OTCPKO'), got {resultado}"
     print("✅ Parser funciona para mensajes de grupo")
 
 

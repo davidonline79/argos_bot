@@ -82,8 +82,8 @@ def test_volumetrica_senal():
 
 def test_neutral_color():
     """Test color NEUTRAL en ambas estrategias."""
-    reversion = cargar_estrategia('reversion')
-    volumetrica = cargar_estrategia('volumetrica')
+    reversion = cargar_estrategia('reversion_alcista')
+    volumetrica = cargar_estrategia('volumetrica_alcista')
     
     # Registrar NEUTRAL
     reversion.registrar_cierre_vela(1.0, 1.1, 0.9, 1.0, 'NEUTRAL')

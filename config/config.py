@@ -19,8 +19,8 @@ PAYOUT                 = float(os.getenv("PAYOUT",                 "92"))
 MAX_OPERACIONES_SESION = int(os.getenv("MAX_OPERACIONES_SESION", "25"))
 STOP_LOSS_SESION_PCT   = float(os.getenv("STOP_LOSS_SESION_PCT",   "20"))
 TAKE_PROFIT_SESION_PCT = float(os.getenv("TAKE_PROFIT_SESION_PCT", "15"))
-RESULTADO_TIMEOUT_SEG = float(os.getenv("RESULTADO_TIMEOUT_SEG", "20"))
-RESULTADO_ESPERA_MINIMA_SEG = float(os.getenv("RESULTADO_ESPERA_MINIMA_SEG", "3"))
+RESULTADO_TIMEOUT_SEG = float(os.getenv("RESULTADO_TIMEOUT_SEG", str(_config_json.get("RESULTADO_TIMEOUT_SEG", 35))))
+RESULTADO_ESPERA_MINIMA_SEG = float(os.getenv("RESULTADO_ESPERA_MINIMA_SEG", str(_config_json.get("RESULTADO_ESPERA_MINIMA_SEG", 3))))
 
 # --- GRABACIÓN DE OPERACIONES (VIDEO) ---
 GRABAR_OPERACIONES = os.getenv("GRABAR_OPERACIONES", "true").lower() == "true"
@@ -74,6 +74,14 @@ ZONA_SEGURA_BR = [1481, 931]
 # Zonas de Lectura (Nombre del Par)
 ZONA_PAR_TL = [107, 79]
 ZONA_PAR_BR = [238, 122]
+
+# Zona OCR para leer el payout del par actualmente seleccionado en pantalla.
+# Calibrar con: python tools/calibrar_zona_payout.py
+ZONA_PAYOUT_ACTUAL = _config_json.get('ZONA_PAYOUT_ACTUAL', None)
+
+# Probabilidad de mantener el par actual al inicio de sesión si payout >= 92%.
+# 0.0 = siempre rotar; 1.0 = siempre mantener si payout OK.
+PROB_MANTENER_PAR_INICIO = float(_config_json.get('PROB_MANTENER_PAR_INICIO', 0.30))
 
 # Zona de lectura del saldo (calibrable con tools/calibrar_zona_saldo.py)
 ZONA_SALDO = _config_json.get('ZONA_SALDO', None)

@@ -56,7 +56,6 @@ class AssetVerifier:
         Returns:
             float (ej. 92.0) o None si no se pudo leer.
         """
-        import re
         try:
             img = np.array(self.sct.grab(zona_ocr_pago))
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)

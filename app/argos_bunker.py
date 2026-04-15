@@ -21,7 +21,6 @@ from action.interaction import CyborgHand
 from action.teclado_numerico import TecladoNumerico
 
 from core.masaniello_demo import MasanielloNormal
-from core.strategy import InertiaStrategy  # noqa: F401 (retrocompat)
 from core.estrategias import cargar_estrategia, seleccionar_estrategia
 from core.market_analyzer import MarketFilter, SRDetector
 from core.historico_sr import HistoricoZonasSR
@@ -312,6 +311,53 @@ class ArgosBunker:
             limpio = limpio[:-3] + '_OTC'
         return limpio
 
+    def _leer_payout_par_actual(self) -> float | None:
+        """Lee el payout del par actualmente visible en pantalla.
+
+        Requiere que ZONA_PAYOUT_ACTUAL esté calibrada en config.json.
+        Calibrar con: python tools/calibrar_zona_payout.py
+        """
+        zona = getattr(cfg, 'ZONA_PAYOUT_ACTUAL', None)
+        if not zona:
+            return None
+        try:
+            return self.ojo_visual.leer_pago_en_posicion_lista(zona)
+        except Exception as e:
+            print(f"⚠️ Error leyendo payout actual: {e}")
+            return None
+
+    def _seleccionar_par_inicial(self):
+        """Selecciona el par al inicio de sesión con comportamiento humanizado.
+
+        1. Lee el payout del par actual en pantalla (si zona calibrada en config.json).
+        2. Si payout >= 92% y decisión aleatoria (30%): se queda en el par actual.
+        3. En cualquier otro caso: rotación aleatoria OTC >= 92%.
+        """
+        payout_actual = self._leer_payout_par_actual()
+
+        if payout_actual is not None and payout_actual >= 92.0:
+            cfg.PAYOUT = payout_actual
+            prob_mantener = float(getattr(cfg, 'PROB_MANTENER_PAR_INICIO', 0.30))
+            if random.random() < prob_mantener:
+                print(
+                    f"✅ Payout actual {payout_actual:.0f}% ≥ 92%. "
+                    f"Quedándome en el par actual (decisión aleatoria)."
+                )
+                if hasattr(self, 'gestor'):
+                    self.gestor.actualizar_payout(payout_actual)
+                time.sleep(random.uniform(0.5, 1.2))  # pausa humana antes de continuar
+                return
+            print(
+                f"✅ Payout actual {payout_actual:.0f}% ≥ 92%. "
+                f"Rotando de todos modos (comportamiento aleatorio)."
+            )
+        elif payout_actual is not None:
+            print(f"⚠️ Payout actual {payout_actual:.0f}% < 92%. Buscando par con mejor payout.")
+        else:
+            print("ℹ️ Zona de payout no calibrada. Rotando a par aleatorio OTC ≥ 92%.")
+
+        self._rotar_par(motivo="selección inicial aleatoria OTC ≥ 92%", excluir_actual=False)
+
     def _rotar_par(self, motivo="criterio de rotación", excluir_actual: bool = False):
         """Escanea la lista de pares, filtra por tipo y elige uno no operado aún."""
         es_otc = cfg.ACTIVO_ID.endswith('_otc')
@@ -377,9 +423,13 @@ class ArgosBunker:
             return None
 
         ventana = list(ticks)[-30:]
-        senal = self.estrategia.generar_senal(ventana)
-        if senal:
-            return senal
+
+        # Para Vortex: no pre-verificar con datos históricos porque muta el buffer
+        # interno de la estrategia. Ir directo al loop WS de esperar_senal.
+        if not self._es_vortex():
+            senal = self.estrategia.generar_senal(ventana)
+            if senal:
+                return senal
 
         senal, _ = self.engine.esperar_senal(
             pausa_callback=self._pausa_callback,
@@ -783,11 +833,14 @@ class ArgosBunker:
             if fin > inicio:
                 t = inicio
                 while t <= fin and len(revisiones_programadas) < max_revisiones:
-                    jitter = random.randint(-3, 3)
+                    # Distribución Gaussiana para tiempos más naturales (sigma=4s)
+                    jitter = int(random.gauss(0, 4))
                     ts = min(fin, max(inicio, t + jitter))
-                    if not revisiones_programadas or ts > revisiones_programadas[-1]:
+                    # Garantizar separación mínima de 6s entre revisiones
+                    if not revisiones_programadas or ts > revisiones_programadas[-1] + 6:
                         revisiones_programadas.append(ts)
-                    t += max(8, intervalo_revision)
+                    intervalo_var = max(10, intervalo_revision + int(random.gauss(0, 5)))
+                    t += intervalo_var
 
             # Fallback para descansos cortos: al menos una revisión.
             if not revisiones_programadas:
@@ -867,7 +920,11 @@ class ArgosBunker:
         print("\n✅ Descanso completado. Continuando...")
 
     def _revisar_ultima_operacion_desde_panel(self):
-        """Abre panel, lo mantiene visible un rato y lee última fila por OCR."""
+        """Abre panel, lo mantiene visible un rato y lee última fila por OCR.
+
+        Con 20% de probabilidad simula doble-revisión (cierra y vuelve a abrir),
+        imitando comportamiento humano curioso.
+        """
         zona_btn = getattr(cfg, 'ZONA_BOTON_OPERACIONES', None)
         zona_ult = getattr(cfg, 'ZONA_ULTIMA_OPERACION', None)
         if not zona_btn or not zona_ult:
@@ -881,7 +938,7 @@ class ArgosBunker:
             print("⚠️ No se pudo abrir panel de operaciones.")
             return
 
-        try:
+        def _leer_y_mostrar():
             time.sleep(random.uniform(0.35, 0.75))
             info = self.ojo_visual.leer_ultima_operacion_historial()
             if info:
@@ -893,8 +950,21 @@ class ArgosBunker:
             pausa_humana = random.uniform(1.4, 3.2)
             print(f"⏳ Manteniendo panel de operaciones abierto {pausa_humana:.1f}s")
             time.sleep(pausa_humana)
+
+        try:
+            _leer_y_mostrar()
+
+            # 20% de probabilidad de doble-revisión (cierra, pausa, vuelve a abrir)
+            if random.random() < 0.20:
+                self.mano.toggle_panel_operaciones()
+                pausa_entre = random.uniform(2.0, 4.5)
+                print(f"👀 Volviendo a revisar operaciones ({pausa_entre:.1f}s)...")
+                time.sleep(pausa_entre)
+                self.mano.toggle_panel_operaciones()
+                _leer_y_mostrar()
         finally:
             self.mano.toggle_panel_operaciones()
+
 
     def iniciar(self):
         self.ojo_radar.activo_esperado = cfg.ACTIVO_ID
@@ -927,8 +997,15 @@ class ArgosBunker:
         # para no interferir con input() en algunos TTY.
         self._activar_lectura_teclas()
 
-        # Selección inicial por defecto: OTC aleatorio con payout >= 92%.
-        self._rotar_par(motivo="selección inicial aleatoria OTC >=92%", excluir_actual=False)
+        # Humanización: pausa inicial simulando que el usuario revisa la pantalla
+        if random.random() < 0.65:
+            pausa = random.uniform(2.0, 5.5)
+            print(f"👀 Revisando pantalla inicial... ({pausa:.1f}s)")
+            time.sleep(pausa)
+            self.mano.ganar_foco_estocastico()
+
+        # Selección inicial de par con lógica de payout humanizada
+        self._seleccionar_par_inicial()
 
         # Verificación defensiva: debe quedar sincronizado tras selección inicial.
         if not self.engine.sincronizar_par():
@@ -1064,10 +1141,6 @@ class ArgosBunker:
 
                 if res in ['W', 'L', 'E']:
                     self.operaciones_cerradas += 1
-
-                    # Si es IAPedro, limpiar estado para esperar siguiente señal
-                    if hasattr(self.estrategia, 'limpiar_estado_operacion'):
-                        self.estrategia.limpiar_estado_operacion()
 
                     if not self._verificar_par_post_operacion():
                         print("❌ No se pudo verificar/sincronizar el par tras la operación. Pausando sesión.")

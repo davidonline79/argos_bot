@@ -60,17 +60,24 @@ def test_put_requiere_ruptura_confirmada_dos_ticks():
     assert "PUT" in acciones
 
 
-def test_bloquea_entrada_por_fatiga_impulso():
-    v = VortexStrategy(min_move_5s=0.00001, enable_humanization=False)
+def test_bloquea_entrada_por_tendencia_madura():
+    """Verifica que Vortex bloquea entradas en tendencias muy pronunciadas.
+
+    Paso de 0.00009 por tick: deltas uniformes no activan el filtro anti-spike,
+    pero move_4s = 8 × 0.00009 = 0.00072 > MAX_TREND_MOVE_4S (0.00060),
+    por lo que todas las señales deben ser WAIT por 'tendencia madura'.
+    """
+    v = VortexStrategy(min_move_5s=0.00001, spike_ratio_max=3.0, enable_humanization=False)
 
     salida = None
-    precios = [1.00000 + i * 0.00003 for i in range(20)]
+    precios = [1.00000 + i * 0.00009 for i in range(25)]
     for p in precios:
         salida = v.update(p)
 
     assert salida is not None
-    assert v._impulse_run_ticks > v.FATIGA_MAX_TICKS
-    assert salida["action"] == "WAIT"
+    assert salida["action"] == "WAIT", (
+        f"Esperado WAIT por tendencia madura pero se obtuvo {salida['action']}"
+    )
 
 
 def test_spike_otc_descarta_tick():

@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import re
+import threading
 import time
 import requests
 import websocket
@@ -21,7 +22,8 @@ class BrowserEye:
         self.activo_esperado = cfg.ACTIVO_ID
         self.ultimo_precio = None
         self.activos_ws_vistos = set()
-        
+        self._ws_lock = threading.Lock()  # protege acceso concurrente al WebSocket
+
         self.conectar(max_intentos=3)
 
     def conectar(self, max_intentos: int = 1):
@@ -192,33 +194,35 @@ class BrowserEye:
             return False
 
     def get_price(self):
-        try:
-            for _ in range(3):
-                logs = self._recibir_logs_network()
-                for msg_data in logs:
-                    if msg_data.get('method') == 'Network.webSocketFrameReceived':
-                        payload = msg_data.get('params', {}).get('response', {}).get('payloadData')
-                        if not payload:
-                            continue
+        with self._ws_lock:
+            try:
+                for _ in range(3):
+                    logs = self._recibir_logs_network()
+                    for msg_data in logs:
+                        if msg_data.get('method') == 'Network.webSocketFrameReceived':
+                            payload = msg_data.get('params', {}).get('response', {}).get('payloadData')
+                            if not payload:
+                                continue
 
-                        try:
-                            decoded = base64.b64decode(payload).decode('utf-8', errors='ignore')
-                            self._registrar_activos_desde_payload(decoded)
-                            activo_norm = self._normalizar_activo(self.activo_esperado)
-                            if activo_norm and activo_norm in decoded.upper():
-                                data = json.loads(decoded)
-                                if isinstance(data, list) and data and isinstance(data[0], (list, tuple)) and len(data[0]) >= 3:
-                                    data_activo = self._normalizar_activo(data[0][0])
-                                    if data_activo == activo_norm:
-                                        self.ultimo_precio = float(data[0][2])
-                                        return self.ultimo_precio
-                        except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError):
-                            continue
+                            try:
+                                decoded = base64.b64decode(payload).decode('utf-8', errors='ignore')
+                                self._registrar_activos_desde_payload(decoded)
+                                activo_norm = self._normalizar_activo(self.activo_esperado)
+                                if activo_norm and activo_norm in decoded.upper():
+                                    data = json.loads(decoded)
+                                    if isinstance(data, list) and data and isinstance(data[0], (list, tuple)) and len(data[0]) >= 3:
+                                        data_activo = self._normalizar_activo(data[0][0])
+                                        if data_activo == activo_norm:
+                                            self.ultimo_precio = float(data[0][2])
+                                            return self.ultimo_precio
+                            except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError):
+                                continue
 
-                time.sleep(0.01)
-            return self.ultimo_precio
-        except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError):
-            return self.ultimo_precio
-        except Exception as e:
-            print(f"⚠️ Error leyendo WebSocket: {e}")
+                    time.sleep(0.01)
+                return self.ultimo_precio
+            except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError):
+                return self.ultimo_precio
+            except Exception as e:
+                print(f"⚠️ Error leyendo WebSocket: {e}")
+
             return self.ultimo_precio
